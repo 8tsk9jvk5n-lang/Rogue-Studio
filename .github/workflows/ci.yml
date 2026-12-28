@@ -42,6 +42,11 @@ jobs:
       - name: Third-party notices are current
         run: npm run notices -- --check
 
+      # Before anything compiles the desktop app: its build checks that the
+      # bundled runtimes (obs/, voice/) are there.
+      - name: Fetch libobs and Vosk runtimes (checksum-pinned)
+        run: npm run fetch-obs
+
       - name: Rust lint
         run: cargo clippy --workspace --all-targets -- -D warnings
 
@@ -53,9 +58,6 @@ jobs:
       - name: OS keychain test
         run: cargo test -p rogue-studio-core --test persistence -- --ignored
         continue-on-error: true
-
-      - name: Fetch libobs and Vosk runtimes (checksum-pinned)
-        run: npm run fetch-obs
 
       - name: Voice recognition test (real Vosk, English model)
         continue-on-error: true
@@ -152,6 +154,8 @@ jobs:
             libayatana-appindicator3-dev libasound2-dev libdbus-1-dev libobs-dev obs-plugins obs-studio \
             webkit2gtk-driver xvfb dbus-x11 gnome-keyring
       - run: npm ci
+      - name: Fetch the Vosk runtime (checksum-pinned; libobs comes from the system)
+        run: npm run fetch-voice
       - name: Build the app with its UI
         run: npx tauri build --debug --no-bundle
       - run: cargo install tauri-driver --locked
