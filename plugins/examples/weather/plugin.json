@@ -2,7 +2,7 @@
   "id": "app.roguestudio.weather",
   "name": "Weather",
   "version": "1.0.0",
-  "author": "Rogue Studio",
+  "author": "Rogue Infinite",
   "description": "!weather (or !weather Paris) posts the current weather from Open-Meteo, a free service without an account. \"Update weather\" saves it to the variable {var.weather} for overlays and messages.",
   "homepage": "https://open-meteo.com/",
   "permissions": ["events:chat", "chat:send", "variables:write", "network"],

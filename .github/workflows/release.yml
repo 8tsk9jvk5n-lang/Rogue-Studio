@@ -46,6 +46,13 @@ jobs:
       ROGUE_CROWDCONTROL_APP_ID: ${{ vars.ROGUE_CROWDCONTROL_APP_ID }}
       ROGUE_HYPERATE_API_KEY: ${{ secrets.ROGUE_HYPERATE_API_KEY }}
       HAS_WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+      # Windows signing through SignPath Foundation, once its details are set
+      # (docs/RELEASING.md, CODE_SIGNING_POLICY.md).
+      SIGNPATH: ${{ matrix.os == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+      RELEASE_BODY: |-
+        Choose your computer below to download and install this version.
+
+        [Code signing policy](https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING_POLICY.md) · [Privacy](https://github.com/${{ github.repository }}/blob/main/PRIVACY.md)
     steps:
       - uses: actions/checkout@v5
 
@@ -129,12 +136,106 @@ jobs:
 
       # Started by hand (Actions > Release > Run workflow) it makes the draft of this version, too.
       - uses: tauri-apps/tauri-action@v1
+        if: env.SIGNPATH != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
           releaseName: Rogue Studio __VERSION__
-          releaseBody: Choose your computer below to download and install this version.
+          releaseBody: ${{ env.RELEASE_BODY }}
           releaseDraft: true
           uploadUpdaterJson: ${{ vars.UPDATER_PUBKEY != '' }}
           args: ${{ matrix.args }} --config release.conf.json
+
+      # ---- Windows with SignPath -------------------------------------------
+      # The program is signed first, then the installer is made from it and
+      # signed too. Each signing request waits for its approval in SignPath
+      # (CODE_SIGNING_POLICY.md: every release is approved by hand).
+      - name: Version
+        if: env.SIGNPATH == 'true'
+        id: version
+        shell: bash
+        run: echo "version=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
+
+      # `tauri bundle` writes the installer type into the program; done here,
+      # before signing, so the installer step leaves the signed program as is.
+      - name: Build the program
+        if: env.SIGNPATH == 'true'
+        shell: bash
+        run: |
+          npm run tauri build -- --config release.conf.json --no-bundle
+          node scripts/bundle-type.mjs target/release/rogue-studio-desktop.exe nsis
+
+      - name: Program to sign
+        if: env.SIGNPATH == 'true'
+        id: unsigned-program
+        uses: actions/upload-artifact@v6
+        with:
+          name: unsigned-program
+          path: target/release/rogue-studio-desktop.exe
+          if-no-files-found: error
+
+      - name: Sign the program (SignPath, approve it there)
+        if: env.SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'Rogue-Studio' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: program
+          github-artifact-id: ${{ steps.unsigned-program.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.version.outputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed-program
+
+      - name: Make the installer from the signed program
+        if: env.SIGNPATH == 'true'
+        shell: bash
+        run: |
+          cp signed-program/rogue-studio-desktop.exe target/release/rogue-studio-desktop.exe
+          npm run tauri bundle -- --bundles nsis --config release.conf.json
+
+      - name: Installer to sign
+        if: env.SIGNPATH == 'true'
+        id: unsigned-installer
+        uses: actions/upload-artifact@v6
+        with:
+          name: unsigned-installer
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Sign the installer (SignPath, approve it there)
+        if: env.SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'Rogue-Studio' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.version.outputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed-installer
+
+      # The update signature is made over the finished file, so it is made
+      # again now that the installer is signed.
+      - name: Put the signed installer on the release
+        if: env.SIGNPATH == 'true'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          signed=$(ls signed-installer/*-setup.exe)
+          dest="target/release/bundle/nsis/$(basename "$signed")"
+          cp "$signed" "$dest"
+          rm -f "$dest.sig"
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            npx tauri signer sign --password "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" "$dest"
+          fi
+          node scripts/windows-release.mjs "$dest"

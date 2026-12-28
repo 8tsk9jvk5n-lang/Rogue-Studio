@@ -15,7 +15,7 @@ use crate::{End, Link, Op, Request, Requests, Update, clip, dial, locked, next_j
 
 const WHAT: &str = "VTube Studio";
 const PLUGIN: &str = "Rogue Studio";
-const DEVELOPER: &str = "Rogue Studio contributors";
+const DEVELOPER: &str = "Rogue Infinite";
 /// The error VTube Studio gives when the user presses Deny.
 const DENIED: i64 = 50;
 

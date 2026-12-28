@@ -1,7 +1,7 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "Rogue Studio",
-  "Author": "Rogue Studio contributors",
+  "Author": "Rogue Infinite",
   "Description": "Go live, record, switch scenes, run workflows, mute, and show or change variables in Rogue Studio, right from your keys.",
   "Version": "0.1.0.0",
   "UUID": "app.roguestudio.desktop",

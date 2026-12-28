@@ -2,7 +2,7 @@
   "id": "app.roguestudio.dice",
   "name": "Dice roller",
   "version": "1.0.0",
-  "author": "Rogue Studio",
+  "author": "Rogue Infinite",
   "description": "Viewers type !roll or !roll 2d20 and the result goes to chat. A natural 20 can start a workflow, and \"Roll dice\" is available as a workflow step.",
   "permissions": ["events:chat", "chat:send"],
   "settings": [

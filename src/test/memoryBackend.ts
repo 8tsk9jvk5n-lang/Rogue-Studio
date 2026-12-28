@@ -97,7 +97,7 @@ function validateWorkflow(input: import("../lib/types").WorkflowInput, all: impo
 
 export const pluginManifest = (m: Partial<import("../lib/types").PluginManifest> & { id: string; name: string }): import("../lib/types").PluginManifest => ({
   version: "1.0.0",
-  author: "Rogue Studio",
+  author: "Rogue Infinite",
   description: "",
   homepage: null,
   main: "main.js",

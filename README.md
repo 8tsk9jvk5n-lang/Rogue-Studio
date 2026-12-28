@@ -2,8 +2,29 @@
 
 **Your stream. Your studio. Your rules.**
 
-A free desktop streaming studio for Windows 10/11 and macOS 13+, built with
-Tauri 2, Rust and React.
+A free desktop streaming studio for Windows 10/11 and macOS 13+ by
+Rogue Infinite, built with Tauri 2, Rust and React.
+
+**[Download Rogue Studio](https://github.com/8tsk9jvk5n-lang/Rogue-Studio/releases/latest)** ·
+[Code signing policy](CODE_SIGNING_POLICY.md) · [Privacy](PRIVACY.md)
+
+Windows code signing: applying for free code signing provided by
+[SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org). Releases up to now are unsigned.
+
+### Install and uninstall
+
+- **Windows:** run `Rogue Studio_<version>_x64-setup.exe`. Windows may warn
+  about an unknown app: choose **More info › Run anyway**. To uninstall:
+  **Settings › Apps › Installed apps › Rogue Studio › Uninstall**.
+- **macOS:** open the `.dmg` for your Mac (`aarch64` = Apple chip, `x64` =
+  Intel) and drag Rogue Studio to Applications. The first time, macOS blocks
+  it: open **System Settings › Privacy & Security** and choose **Open Anyway**.
+  To uninstall, move Rogue Studio from Applications to the Bin.
+
+Your settings stay after uninstalling, in `%APPDATA%\app.roguestudio.desktop`
+(Windows) or `~/Library/Application Support/app.roguestudio.desktop` (macOS),
+until you delete that folder.
 
 > **An early version.** Tested on Linux, and not yet on real Windows and macOS
 > computers. Keep your other streaming program at hand.
@@ -35,10 +56,13 @@ What's in it:
 
 ### Privacy
 
-Rogue Studio needs no account and has no telemetry. It connects only to what you
+Rogue Studio needs no account and has no telemetry. It connects to what you
 set up (your streaming platforms, chats, integrations, voice-model and plugin downloads
-you start, websites your plugins were allowed) and, in release builds, to
-the release server to check for updates (Settings › Updates). Crash reports
+you start, websites your plugins were allowed); in releases that can update
+themselves, to the release server to check for updates (Settings › Updates);
+and at start, two OBS components download updated lists of streaming services
+and game-capture settings from OBS's servers. The full list is in
+[PRIVACY.md](PRIVACY.md). Crash reports
 are saved on your computer and never sent unless you share one. If you sign in
 with a Rogue ID (Settings › Backup), your browser does that, and a backup goes
 online only when you press the button, without your viewers' names. If you also

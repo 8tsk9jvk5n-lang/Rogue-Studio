@@ -9,6 +9,8 @@
 !define ROGUE_VK_DIR "$INSTDIR\obs\data\obs-plugins\win-capture"
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; A change to the system's configuration, so the installer says so.
+  DetailPrint "Registering OBS's Vulkan layer for game capture of Vulkan games (for this user; removed again when Rogue Studio is uninstalled)."
   ${If} ${FileExists} "${ROGUE_VK_DIR}\obs-vulkan64.json"
     WriteRegDWORD HKCU "${ROGUE_VK_KEY}" "${ROGUE_VK_DIR}\obs-vulkan64.json" 0
   ${EndIf}
@@ -18,6 +20,7 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  DetailPrint "Removing OBS's Vulkan layer registration."
   DeleteRegValue HKCU "${ROGUE_VK_KEY}" "${ROGUE_VK_DIR}\obs-vulkan64.json"
   DeleteRegValue HKCU "${ROGUE_VK_KEY}" "${ROGUE_VK_DIR}\obs-vulkan32.json"
 !macroend

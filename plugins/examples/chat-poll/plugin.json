@@ -2,7 +2,7 @@
   "id": "app.roguestudio.poll",
   "name": "Chat poll",
   "version": "1.0.0",
-  "author": "Rogue Studio",
+  "author": "Rogue Infinite",
   "description": "Run a poll in chat: viewers vote with !vote 1, !vote 2… across all your connected chats. Add the Poll widget to an overlay to show live results on stream.",
   "permissions": ["events:chat", "chat:send", "overlays:send"],
   "settings": [{ "key": "announce", "label": "Announce polls in chat", "type": "toggle", "default": true }],

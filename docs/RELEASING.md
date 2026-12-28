@@ -9,7 +9,7 @@ Nothing here is required to build and use Rogue Studio yourself.
 |---|---|---|
 | Installers for Windows and macOS | nothing | — |
 | Self-update | an update signing key (free) | users download new versions by hand |
-| No "unknown publisher" warning on Windows | a code-signing certificate or Azure Trusted Signing (paid) | SmartScreen warns; users click "More info › Run anyway" |
+| No "unknown publisher" warning on Windows | SignPath Foundation (free for open source), a code-signing certificate or Azure Trusted Signing (paid) | SmartScreen warns; users click "More info › Run anyway" |
 | Opens normally on macOS | Apple Developer Program (paid) | It gets a signature without a name; macOS blocks it the first time, and System Settings › Privacy & Security has "Open Anyway" |
 
 ## 1. Make a release
@@ -47,7 +47,58 @@ In the app: Settings › Updates (automatic check at start can be turned off;
 installing is refused while live or recording). Builds made without the key
 say "Updates aren't set up in this build".
 
-## 3. Windows signing (paid)
+## 3. Windows signing
+
+### Free: SignPath Foundation
+
+SignPath Foundation signs open-source projects for free. The signature names
+**SignPath Foundation** as the publisher; everything else (the app's details,
+"Installed apps", the About page) says Rogue Infinite. The rules are at
+https://signpath.org/terms; this repository already has what they ask for:
+
+- a public repository with an OSI-approved licence (GPL), built by GitHub
+  Actions on GitHub's own machines, and a first release (0.1.0)
+- the [code signing policy](../CODE_SIGNING_POLICY.md) with the credit line,
+  team roles and privacy statement, linked from the README and every
+  release page, and the [privacy policy](../PRIVACY.md)
+- uninstall instructions (README) and an installer that announces the one
+  system change it makes (OBS's Vulkan layer)
+
+What only you can do:
+
+1. **Turn on two-factor authentication** on GitHub (Settings › Password and
+   authentication). SignPath requires it for everyone on the project.
+2. **Apply** at https://signpath.org (Apply). Give the repository
+   (`https://github.com/8tsk9jvk5n-lang/Rogue-Studio`), the licence
+   (GPL-2.0-or-later), the release page, and the code signing policy page.
+   They review it; that can take a while.
+3. **When accepted**, sign in to SignPath (with two-factor authentication)
+   and, in the project they set up for you:
+   - Under **Trusted build systems**, link **GitHub.com** to the project.
+   - Create two **artifact configurations** with the slugs `program` and
+     `installer`, and paste in [signpath/program.xml](../signpath/program.xml)
+     and [signpath/installer.xml](../signpath/installer.xml). SignPath checks
+     them when you save.
+   - Note the **organization ID** (in the address of SignPath's pages), the
+     **project slug** and the **signing policy slug** (usually
+     `release-signing`), and create an **API token** for a user that can
+     submit signing requests.
+4. **In GitHub** (repository › Settings › Secrets and variables › Actions):
+   - variable `SIGNPATH_ORGANIZATION_ID`
+   - variable `SIGNPATH_PROJECT_SLUG` (if it isn't `Rogue-Studio`)
+   - variable `SIGNPATH_SIGNING_POLICY_SLUG` (if it isn't `release-signing`)
+   - secret `SIGNPATH_API_TOKEN`
+
+From then on the Windows release build makes the program, sends it to
+SignPath, makes the installer from the signed program and sends that too.
+**Each request waits for you to approve it in SignPath** (up to two hours
+each), so keep SignPath open when you start a release. Then the signed
+installer is put on the draft release. The macOS builds are unchanged.
+
+Not yet tried with a real SignPath project: the first signed release may
+need small fixes (for example to the artifact configurations).
+
+### Paid
 
 Choose one:
 

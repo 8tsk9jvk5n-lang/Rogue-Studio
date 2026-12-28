@@ -2,7 +2,7 @@
   "id": "app.roguestudio.hydration",
   "name": "Hydration reminder",
   "version": "1.0.0",
-  "author": "Rogue Studio",
+  "author": "Rogue Infinite",
   "description": "While you're live, reminds you (and chat) to drink water every so often. Each reminder can also start workflows, e.g. to show a widget.",
   "permissions": ["events:stream", "chat:send"],
   "settings": [
