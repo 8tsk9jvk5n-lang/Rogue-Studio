@@ -75,10 +75,16 @@ installed signed copies.
    `Developer ID Application: Your Name (TEAMID)`), `APPLE_ID`,
    `APPLE_PASSWORD` (the app-specific password), `APPLE_TEAM_ID`.
 
-The Tauri bundler signs the app, its frameworks (libobs, Vosk) and
-plug-ins with the hardened runtime and `src-tauri/macos/entitlements.plist`
-(camera, microphone, and loading libobs's bundled plug-ins), then notarizes
-it.
+The Tauri bundler signs the app with the hardened runtime and
+`src-tauri/macos/entitlements.plist` (camera, microphone, and loading
+libobs's bundled plug-ins), then notarizes it. libobs and its plug-ins keep
+OBS's own Developer ID signatures.
+
+Not yet tried with a real certificate: Vosk's `libvosk.dylib` comes
+unsigned and `fetch-voice` gives it an ad-hoc signature (enough for unsigned
+builds). Notarization needs it signed with your Developer ID, so the first
+signed release may need a step that re-signs that file with
+`APPLE_SIGNING_IDENTITY` after the certificate is imported.
 
 ## 5. Integration keys (free, optional)
 

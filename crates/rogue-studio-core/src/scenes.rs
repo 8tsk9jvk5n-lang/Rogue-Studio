@@ -671,7 +671,7 @@ mod tests {
     fn items_add_update_lock_reorder_remove() {
         let (mut db, app) = db();
         let sid = app.active_scene_id.clone().unwrap();
-        let img = add_item(db.conn(), &sid, None, &SourceSpec::Image { path: "/tmp/logo.png".into() }).unwrap();
+        let img = add_item(db.conn(), &sid, None, &SourceSpec::Image { path: if cfg!(windows) { r"C:\tmp\logo.png" } else { "/tmp/logo.png" }.into() }).unwrap();
         assert_eq!(add_item(db.conn(), &sid, None, &SourceSpec::Image { path: "relative.png".into() }).unwrap_err().code(), "validation");
 
         let t = Transform { fit: false, x: 100.0, y: 50.0, scale_x: 0.5, scale_y: 0.5, ..Default::default() };

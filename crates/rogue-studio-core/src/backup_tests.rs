@@ -4,7 +4,12 @@ use crate::media::{SourceSpec, Transform};
 use crate::secrets::{MemoryStore, SecretStore};
 use rusqlite::params;
 
+// A home folder as this system writes it (Windows needs a drive letter for a
+// path to be complete).
+#[cfg(not(windows))]
 const HOME_A: &str = "/home/ana";
+#[cfg(windows)]
+const HOME_A: &str = "C:/Users/ana";
 
 fn fresh() -> Database {
     let mut db = Database::open_in_memory().unwrap();

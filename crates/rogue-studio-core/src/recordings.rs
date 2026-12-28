@@ -74,13 +74,28 @@ pub fn free_space(path: &Path) -> Option<u64> {
     while !probe.exists() {
         probe = probe.parent()?.to_path_buf();
     }
-    let probe = probe.canonicalize().ok()?;
+    let probe = plain_path(probe.canonicalize().ok()?);
     let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
     disks
         .iter()
         .filter(|d| probe.starts_with(d.mount_point()))
         .max_by_key(|d| d.mount_point().as_os_str().len())
         .map(|d| d.available_space())
+}
+
+/// Windows' canonical paths start with `\\?\` (`\\?\C:\Users\…`,
+/// `\\?\UNC\server\share\…`), which never match a drive's mount point
+/// (`C:\`). Gives the ordinary form; other systems are unchanged.
+fn plain_path(p: std::path::PathBuf) -> std::path::PathBuf {
+    let plain = {
+        let s = p.to_string_lossy();
+        if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+            Some(format!(r"\\{rest}"))
+        } else {
+            s.strip_prefix(r"\\?\").filter(|rest| rest.as_bytes().get(1) == Some(&b':')).map(str::to_owned)
+        }
+    };
+    plain.map(std::path::PathBuf::from).unwrap_or(p)
 }
 
 /// Checks the recording folder before starting. Err when recording cannot
@@ -195,6 +210,16 @@ mod tests {
         let b = unique_path(dir.path(), "take", "mkv");
         assert_ne!(a, b);
         assert!(b.to_string_lossy().ends_with("take (2).mkv"));
+    }
+
+    #[test]
+    fn windows_verbatim_paths_become_plain() {
+        use std::path::PathBuf;
+        assert_eq!(plain_path(PathBuf::from(r"\\?\C:\Users\ana\Videos")), PathBuf::from(r"C:\Users\ana\Videos"));
+        assert_eq!(plain_path(PathBuf::from(r"\\?\UNC\nas\share\rec")), PathBuf::from(r"\\nas\share\rec"));
+        assert_eq!(plain_path(PathBuf::from("/home/ana/Videos")), PathBuf::from("/home/ana/Videos"));
+        // Other verbatim forms (no drive letter) are left alone.
+        assert_eq!(plain_path(PathBuf::from(r"\\?\Volume{1}\x")), PathBuf::from(r"\\?\Volume{1}\x"));
     }
 
     #[test]

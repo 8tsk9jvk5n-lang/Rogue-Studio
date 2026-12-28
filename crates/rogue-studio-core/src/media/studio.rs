@@ -227,7 +227,7 @@ mod tests {
         assert!(TransitionSpec { duration_ms: 10, ..Default::default() }.validate().is_err());
         TransitionSpec { kind: TransitionKind::Cut, duration_ms: 0, ..Default::default() }.validate().unwrap();
         assert!(TransitionSpec { kind: TransitionKind::Stinger, ..Default::default() }.validate().is_err());
-        TransitionSpec { kind: TransitionKind::Stinger, stinger_path: Some("/s.webm".into()), ..Default::default() }.validate().unwrap();
+        TransitionSpec { kind: TransitionKind::Stinger, stinger_path: Some(if cfg!(windows) { r"C:\s.webm" } else { "/s.webm" }.into()), ..Default::default() }.validate().unwrap();
     }
 
     #[test]

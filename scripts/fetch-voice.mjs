@@ -77,6 +77,14 @@ try {
     if (!existsSync(src)) throw new Error(`${from} is missing from the package`);
     cpSync(src, join(out, to));
   }
+  // The package's library is unsigned, and macOS won't sign an app that
+  // holds unsigned code, even with an ad-hoc signature. Give it an ad-hoc one
+  // (releases signed with a Developer ID re-sign it: docs/RELEASING.md).
+  if (process.platform === "darwin" && platform === "macos") {
+    for (const to of Object.values(wheel.files)) {
+      execFileSync("codesign", ["--force", "--sign", "-", join(out, to)], { stdio: "inherit" });
+    }
+  }
   writeFileSync(
     join(out, "LICENSE-vosk.txt"),
     "Vosk speech recognition (https://alphacephei.com/vosk), Apache License 2.0.\n" +
