@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the app's Info.plist by Tauri on macOS. -->
+<plist version="1.0">
+<dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Rogue Studio uses your microphone for your stream's audio and, if you turn them on, for voice commands. Voice commands are recognised on this Mac; audio is not recorded or sent anywhere.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Rogue Studio shows your camera in your scenes when you add it as a source.</string>
+	<!-- App Nap would slow a stream down while a game covers the window. Rogue
+	     Studio slows itself down when nothing is live (docs/PERFORMANCE.md). -->
+	<key>LSAppNapIsDisabled</key>
+	<true/>
+</dict>
+</plist>

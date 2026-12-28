@@ -1,0 +1,159 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Name": "Rogue Studio",
+  "Author": "Rogue Studio contributors",
+  "Description": "Go live, record, switch scenes, run workflows, mute, and show or change variables in Rogue Studio, right from your keys.",
+  "Version": "0.1.0.0",
+  "UUID": "app.roguestudio.desktop",
+  "Category": "Rogue Studio",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 3,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "13"
+    },
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Nodejs": {
+    "Version": "24"
+  },
+  "Actions": [
+    {
+      "UUID": "app.roguestudio.desktop.golive",
+      "Name": "Go Live",
+      "Icon": "imgs/golive",
+      "Tooltip": "Start your stream; hold to end it",
+      "PropertyInspectorPath": "ui/golive.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    },
+    {
+      "UUID": "app.roguestudio.desktop.record",
+      "Name": "Record",
+      "Icon": "imgs/record",
+      "Tooltip": "Start or stop recording",
+      "PropertyInspectorPath": "ui/record.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    },
+    {
+      "UUID": "app.roguestudio.desktop.scene",
+      "Name": "Switch Scene",
+      "Icon": "imgs/scene",
+      "Tooltip": "Switch to a scene; lit while it is on",
+      "PropertyInspectorPath": "ui/scene.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    },
+    {
+      "UUID": "app.roguestudio.desktop.workflow",
+      "Name": "Run Workflow",
+      "Icon": "imgs/workflow",
+      "Tooltip": "Run one of your automation workflows",
+      "PropertyInspectorPath": "ui/workflow.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    },
+    {
+      "UUID": "app.roguestudio.desktop.mute",
+      "Name": "Mute",
+      "Icon": "imgs/mute",
+      "Tooltip": "Mute a microphone or other sound, in every scene",
+      "PropertyInspectorPath": "ui/mute.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    },
+    {
+      "UUID": "app.roguestudio.desktop.variable",
+      "Name": "Variable",
+      "Icon": "imgs/variable",
+      "Tooltip": "Show a variable on the key, such as your death count, and change it",
+      "PropertyInspectorPath": "ui/variable.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    },
+    {
+      "UUID": "app.roguestudio.desktop.replay",
+      "Name": "Save Replay",
+      "Icon": "imgs/replay",
+      "Tooltip": "Save the replay buffer",
+      "PropertyInspectorPath": "ui/replay.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    },
+    {
+      "UUID": "app.roguestudio.desktop.heartrate",
+      "Name": "Heart Rate",
+      "Icon": "imgs/heartrate",
+      "Tooltip": "Show the heart rate from Pulsoid or HypeRate",
+      "PropertyInspectorPath": "ui/heartrate.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    }
+  ]
+}

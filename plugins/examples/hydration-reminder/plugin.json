@@ -1,0 +1,15 @@
+{
+  "id": "app.roguestudio.hydration",
+  "name": "Hydration reminder",
+  "version": "1.0.0",
+  "author": "Rogue Studio",
+  "description": "While you're live, reminds you (and chat) to drink water every so often. Each reminder can also start workflows, e.g. to show a widget.",
+  "permissions": ["events:stream", "chat:send"],
+  "settings": [
+    { "key": "minutes", "label": "Every (minutes)", "type": "number", "default": 30, "min": 5, "max": 240 },
+    { "key": "message", "label": "Message", "type": "text", "default": "💧 Hydration check! Time for some water.", "maxLength": 300 },
+    { "key": "toChat", "label": "Post in chat", "type": "toggle", "default": true }
+  ],
+  "actions": [{ "id": "remindNow", "label": "Hydration reminder now", "description": "Sends the reminder straight away." }],
+  "triggers": [{ "id": "reminder", "label": "Hydration reminder", "fields": ["count"] }]
+}

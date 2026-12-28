@@ -1,0 +1,15 @@
+{
+  "id": "app.roguestudio.weather",
+  "name": "Weather",
+  "version": "1.0.0",
+  "author": "Rogue Studio",
+  "description": "!weather (or !weather Paris) posts the current weather from Open-Meteo, a free service without an account. \"Update weather\" saves it to the variable {var.weather} for overlays and messages.",
+  "homepage": "https://open-meteo.com/",
+  "permissions": ["events:chat", "chat:send", "variables:write", "network"],
+  "network": ["geocoding-api.open-meteo.com", "api.open-meteo.com"],
+  "settings": [
+    { "key": "city", "label": "Your city", "type": "text", "default": "London", "maxLength": 80 },
+    { "key": "units", "label": "Units", "type": "select", "default": "celsius", "options": [{ "value": "celsius", "label": "°C" }, { "value": "fahrenheit", "label": "°F" }] }
+  ],
+  "actions": [{ "id": "update", "label": "Update weather", "description": "Saves the current weather to {var.weather}." }]
+}

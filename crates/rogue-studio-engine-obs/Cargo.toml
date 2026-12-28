@@ -1,0 +1,17 @@
+[package]
+name = "rogue-studio-engine-obs"
+version = "0.1.0"
+edition = "2024"
+description = "libobs adapter implementing Rogue Studio's MediaEngine"
+license = "GPL-2.0-or-later"
+publish = false
+
+[dependencies]
+rogue-studio-core = { path = "../rogue-studio-core" }
+libloading = "0.8"
+tracing = "0.1.45"
+jpeg-encoder = { version = "0.7.1", features = ["simd"] }
+serde_json = "1.0.157"
+
+[dev-dependencies]
+tempfile = "3.27.0"

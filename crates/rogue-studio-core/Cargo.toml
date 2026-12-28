@@ -1,0 +1,33 @@
+[package]
+name = "rogue-studio-core"
+version = "0.1.0"
+edition = "2024"
+description = "Engine-neutral core of Rogue Studio: persistence, settings, profiles, secrets and media-engine boundary"
+license = "GPL-2.0-or-later"
+publish = false
+
+[dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system", "disk"] }
+thiserror = "2.0.21"
+tracing = "0.1.45"
+uuid = { version = "1.29.3", features = ["v4"] }
+
+# OS-native credential storage. Each OS gets only its own backend.
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", default-features = false, features = ["apple-native"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
+
+# Linux is not a release target. Secret Service (GNOME Keyring, KWallet) is the
+# desktop credential store there; keys persist across reboots, unlike the
+# kernel keyring, which also fails in many containers.
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

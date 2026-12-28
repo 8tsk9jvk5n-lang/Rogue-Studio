@@ -1,0 +1,10 @@
+[workspace]
+resolver = "3"
+members = ["crates/rogue-studio-core", "crates/rogue-studio-overlay", "crates/rogue-studio-engine-obs", "crates/rogue-studio-chat", "crates/rogue-studio-voice", "crates/rogue-studio-plugins", "crates/rogue-studio-integrations", "crates/rogue-studio-account", "src-tauri"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true
+panic = "abort"

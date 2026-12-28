@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "macOS": {
+      "minimumSystemVersion": "13.0",
+      "files": {
+        "Frameworks": "obs-macos/Frameworks",
+        "PlugIns": "obs-macos/PlugIns",
+        "Resources/data/libobs": "obs-macos/Resources/data/libobs",
+        "MacOS/obs-ffmpeg-mux": "obs-macos/MacOS/obs-ffmpeg-mux",
+        "Frameworks/libvosk.dylib": "voice-macos/libvosk.dylib"
+      },
+      "entitlements": "./macos/entitlements.plist",
+      "hardenedRuntime": true
+    },
+    "targets": [
+      "app",
+      "dmg"
+    ]
+  }
+}

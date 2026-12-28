@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+/* Rogue Studio design tokens. Accent colours are sampled from the Rogue
+   Studio logo (assets/brand). Dark-only for now; contrast checked against
+   WCAG AA for body text (fg and muted on panel). `faint` is for
+   non-essential labels only. */
+@theme {
+  --color-bg: #0e0f12;
+  --color-panel: #15161b;
+  --color-panel-2: #1b1c22;
+  --color-panel-3: #22232a;
+  --color-line: #24262d;
+  --color-line-strong: #30323b;
+
+  --color-fg: #e9e9ee;
+  --color-muted: #a0a1ac;
+  --color-faint: #6e6f7a;
+
+  --color-accent: #8b3dff;
+  --color-accent-bright: #b57bff;
+  --color-accent-soft: rgb(139 61 255 / 0.16);
+
+  --color-success: #3ecf8e;
+  --color-warning: #f0b429;
+  --color-danger: #f2555d;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  overflow: hidden;
+}
+
+input,
+textarea,
+code {
+  user-select: text;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 2px;
+}
+
+select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23a0a1ac' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-line-strong);
+  border-radius: 5px;
+  border: 2px solid var(--color-bg);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

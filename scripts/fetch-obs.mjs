@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+// Downloads the official OBS Studio release for this platform, verifies its
+// SHA-256, and copies the libobs runtime Rogue Studio needs into
+// src-tauri/obs/ (Windows) or src-tauri/obs-macos/ (macOS app bundle parts).
+//
+//   node scripts/fetch-obs.mjs            # current platform
+//   node scripts/fetch-obs.mjs --arch x64 # macOS Intel
+//
+// Only plugins on Rogue Studio's allowlist are copied (see
+// crates/rogue-studio-engine-obs/src/platform.rs). OBS is GPL-2.0-or-later,
+// the same licence as Rogue Studio.
+
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const VERSION = "30.2.3";
+const RELEASES = {
+  windows: { file: `OBS-Studio-${VERSION}-Windows.zip`, sha256: "c5bf721258f6d8b2342ed39f04e65cdd3a07a9d1300654471d4be91d87fee65b" },
+  "macos-arm64": { file: `OBS-Studio-${VERSION}-macOS-Apple.dmg`, sha256: "6714f8fcbc8dc1f6b92ac1da58e2c7570dc65fefb819d68536375711973be0fb" },
+  "macos-x64": { file: `OBS-Studio-${VERSION}-macOS-Intel.dmg`, sha256: "656e7b06bf6060e6bee101e7917ca50701656fb6fe9788bceb3376f24595e9d3" },
+};
+const PLUGINS = {
+  windows: ["image-source", "obs-ffmpeg", "obs-filters", "obs-outputs", "obs-transitions", "obs-x264", "rtmp-services", "obs-text", "win-capture", "win-dshow", "win-wasapi", "obs-qsv11", "coreaudio-encoder"],
+  macos: ["image-source", "obs-ffmpeg", "obs-filters", "obs-outputs", "obs-transitions", "obs-x264", "rtmp-services", "text-freetype2", "mac-capture", "mac-avcapture", "mac-videotoolbox", "coreaudio-encoder"],
+};
+
+const root = resolve(import.meta.dirname, "..");
+const arg = (name) => {
+  const i = process.argv.indexOf(name);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
+const arch = arg("--arch") ?? process.arch;
+// --platform windows lets the Windows extraction be tested elsewhere;
+// --archive <file> reuses an already downloaded release.
+const platform =
+  arg("--platform") ?? (process.platform === "win32" ? "windows" : process.platform === "darwin" ? `macos-${arch === "arm64" ? "arm64" : "x64"}` : null);
+if (!platform) {
+  console.error("On Linux, install libobs from your distribution instead: sudo apt install libobs-dev obs-plugins");
+  process.exit(1);
+}
+const release = RELEASES[platform];
+const work = mkdtempSync(join(tmpdir(), "rogue-obs-"));
+const archive = arg("--archive") ? resolve(arg("--archive")) : join(work, release.file);
+
+async function download() {
+  const url = `https://github.com/obsproject/obs-studio/releases/download/${VERSION}/${release.file}`;
+  console.log(`Downloading ${url}`);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`);
+  writeFileSync(archive, Buffer.from(await res.arrayBuffer()));
+}
+
+async function verify() {
+  const hash = createHash("sha256");
+  await new Promise((ok, fail) => createReadStream(archive).on("data", (d) => hash.update(d)).on("end", ok).on("error", fail));
+  const got = hash.digest("hex");
+  if (got !== release.sha256) throw new Error(`Checksum mismatch for ${release.file}: expected ${release.sha256}, got ${got}`);
+  console.log("Checksum verified.");
+}
+
+function extractWindows() {
+  const unpacked = join(work, "obs");
+  mkdirSync(unpacked);
+  // bsdtar ships with Windows 10+ and reads zip files.
+  if (process.platform === "win32") execFileSync("tar", ["-xf", archive, "-C", unpacked], { stdio: "inherit" });
+  else execFileSync("unzip", ["-q", archive, "-d", unpacked], { stdio: "inherit" });
+  const out = join(root, "src-tauri", "obs");
+  rmSync(out, { recursive: true, force: true });
+  // OBS's own UI (Qt, obs64.exe, frontend API) is not needed: Rogue Studio
+  // only loads libobs and the allowlisted plugins.
+  const skip = /(\.pdb|obs64\.exe|[\\/]Qt6[^\\/]*\.dll|obs-frontend-api\.dll|obs-scripting\.dll|[\\/](iconengines|imageformats|platforms|styles)([\\/]|$))$/i;
+  cpSync(join(unpacked, "bin", "64bit"), join(out, "bin", "64bit"), { recursive: true, filter: (p) => !skip.test(p) });
+  cpSync(join(unpacked, "data", "libobs"), join(out, "data", "libobs"), { recursive: true });
+  for (const name of PLUGINS.windows) {
+    const dll = join(unpacked, "obs-plugins", "64bit", `${name}.dll`);
+    if (!existsSync(dll)) continue; // not every release ships every plugin
+    cpSync(dll, join(out, "obs-plugins", "64bit", `${name}.dll`));
+    const data = join(unpacked, "data", "obs-plugins", name);
+    if (existsSync(data)) cpSync(data, join(out, "data", "obs-plugins", name), { recursive: true, filter: (p) => !p.endsWith(".pdb") });
+  }
+  // Recording/replay helper: libobs looks for it next to the app executable,
+  // so development builds need a copy beside target/<profile>/rogue-studio.exe.
+  for (const profile of ["debug", "release"]) {
+    const dir = join(root, "target", profile);
+    if (existsSync(dir)) cpSync(join(out, "bin", "64bit", "obs-ffmpeg-mux.exe"), join(dir, "obs-ffmpeg-mux.exe"));
+  }
+  console.log(`libobs runtime copied to ${out}`);
+}
+
+function extractMac() {
+  const mount = join(work, "mnt");
+  mkdirSync(mount);
+  execFileSync("hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount, archive], { stdio: "inherit" });
+  try {
+    const app = join(mount, "OBS.app", "Contents");
+    const out = join(root, "src-tauri", "obs-macos");
+    rmSync(out, { recursive: true, force: true });
+    // Mirrors OBS.app: Frameworks/, PlugIns/<name>.plugin, Resources/data/libobs.
+    for (const fw of readdirSync(join(app, "Frameworks"))) {
+      if (/^(obs-frontend-api|obs-scripting|libcef|Chromium Embedded Framework|obs-browser)/i.test(fw)) continue;
+      cpSync(join(app, "Frameworks", fw), join(out, "Frameworks", fw), { recursive: true, verbatimSymlinks: true });
+    }
+    for (const name of PLUGINS.macos) {
+      const bundle = join(app, "PlugIns", `${name}.plugin`);
+      if (existsSync(bundle)) cpSync(bundle, join(out, "PlugIns", `${name}.plugin`), { recursive: true, verbatimSymlinks: true });
+    }
+    cpSync(join(app, "Resources", "data", "libobs"), join(out, "Resources", "data", "libobs"), { recursive: true });
+    // Recording/replay helper: libobs looks for it next to the app executable.
+    cpSync(join(app, "MacOS", "obs-ffmpeg-mux"), join(out, "MacOS", "obs-ffmpeg-mux"));
+    console.log(`libobs runtime copied to ${out}`);
+  } finally {
+    execFileSync("hdiutil", ["detach", mount], { stdio: "inherit" });
+  }
+}
+
+try {
+  if (!arg("--archive")) await download();
+  await verify();
+  platform === "windows" ? extractWindows() : extractMac();
+} finally {
+  rmSync(work, { recursive: true, force: true });
+}

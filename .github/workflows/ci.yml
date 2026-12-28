@@ -1,0 +1,167 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - run: npm ci
+
+      - name: Frontend typecheck
+        run: npm run typecheck
+
+      - name: Frontend tests
+        run: npm test
+
+      - name: Third-party notices are current
+        run: npm run notices -- --check
+
+      - name: Rust lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Rust tests
+        run: cargo test --workspace
+
+      # Real OS keychain round-trip. macOS runners have an unlocked login
+      # keychain; Windows runners have Credential Manager.
+      - name: OS keychain test
+        run: cargo test -p rogue-studio-core --test persistence -- --ignored
+        continue-on-error: true
+
+      - name: Fetch libobs and Vosk runtimes (checksum-pinned)
+        run: npm run fetch-obs
+
+      - name: Voice recognition test (real Vosk, English model)
+        continue-on-error: true
+        shell: bash
+        run: |
+          curl -sSfL -o model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+          echo "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498  model.zip" | shasum -a 256 -c
+          unzip -q model.zip
+          if [ "$RUNNER_OS" = "macOS" ]; then lib=src-tauri/voice-macos; else lib=src-tauri/voice; fi
+          ROGUE_VOSK_LIB="$PWD/$lib" ROGUE_VOSK_MODEL="$PWD/vosk-model-small-en-us-0.15" cargo test -p rogue-studio-voice --test recognize -- --nocapture
+
+      - name: Real engine test (Windows)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: bash
+        env:
+          ROGUE_OBS_TEST: "1"
+          ROGUE_OBS_LIB_DIR: ${{ github.workspace }}/src-tauri/obs/bin/64bit
+          ROGUE_OBS_PLUGIN_BIN: ${{ github.workspace }}/src-tauri/obs/obs-plugins/64bit
+          ROGUE_OBS_PLUGIN_DATA: ${{ github.workspace }}/src-tauri/obs/data/obs-plugins/%module%
+          ROGUE_OBS_DATA: ${{ github.workspace }}/src-tauri/obs/data/libobs
+        run: cargo test -p rogue-studio-engine-obs --test lifecycle -- --nocapture
+
+      - name: Real engine test (macOS)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        env:
+          ROGUE_OBS_TEST: "1"
+          ROGUE_OBS_LIB_DIR: ${{ github.workspace }}/src-tauri/obs-macos/Frameworks
+          ROGUE_OBS_PLUGIN_BIN: ${{ github.workspace }}/src-tauri/obs-macos/PlugIns
+          ROGUE_OBS_PLUGIN_DATA: ${{ github.workspace }}/src-tauri/obs-macos/PlugIns/%module%.plugin/Contents/Resources
+          ROGUE_OBS_DATA: ${{ github.workspace }}/src-tauri/obs-macos/Resources/data/libobs
+        run: cargo test -p rogue-studio-engine-obs --test lifecycle -- --nocapture
+
+      - name: Desktop bundle (unsigned)
+        run: npx tauri build --debug
+
+      # The real app driven through its window (e2e/). The bundle step above
+      # left target/debug/rogue-studio-desktop with the UI built in.
+      - name: End-to-end tests (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          # GitHub's runner may have no graphics adapter libobs can use.
+          ROGUE_E2E_ENGINE_OPTIONAL: "1"
+        run: |
+          cargo install tauri-driver --locked
+          npm run e2e
+
+      - uses: actions/upload-artifact@v6
+        if: failure() && runner.os == 'Windows'
+        with:
+          name: e2e-screenshots-windows
+          path: e2e/artifacts/
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rogue-studio-${{ runner.os }}
+          path: |
+            target/debug/bundle/nsis/*.exe
+            target/debug/bundle/dmg/*.dmg
+          if-no-files-found: warn
+
+  engine-linux:
+    name: libobs engine (Linux, real streaming)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install libobs, plugins, ffmpeg, Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libobs-dev obs-plugins obs-studio ffmpeg xvfb libwebkit2gtk-4.1-dev librsvg2-dev
+      - name: Engine end-to-end test
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" env ROGUE_OBS_TEST=1 cargo test -p rogue-studio-engine-obs -- --nocapture
+
+  e2e-linux:
+    name: End-to-end tests (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system libraries, libobs and WebKitWebDriver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev libasound2-dev libdbus-1-dev libobs-dev obs-plugins obs-studio \
+            webkit2gtk-driver xvfb dbus-x11 gnome-keyring
+      - run: npm ci
+      - name: Build the app with its UI
+        run: npx tauri build --debug --no-bundle
+      - run: cargo install tauri-driver --locked
+      - name: End-to-end tests
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash -c \
+            'eval "$(gnome-keyring-daemon --start --components=secrets)"; npm run e2e'
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: e2e-screenshots-linux
+          path: e2e/artifacts/
+          if-no-files-found: ignore

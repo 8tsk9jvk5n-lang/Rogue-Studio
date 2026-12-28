@@ -1,0 +1,76 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Rogue Studio",
+  "version": "0.1.0",
+  "identifier": "app.roguestudio.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Rogue Studio",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 700,
+        "center": true,
+        "backgroundColor": "#0E0F12"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost preview: http://preview.localhost; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src http://127.0.0.1:7470 http://127.0.0.1:7471 http://127.0.0.1:7472 http://127.0.0.1:7473 http://127.0.0.1:7474 http://127.0.0.1:7475 http://127.0.0.1:7476 http://127.0.0.1:7477 http://127.0.0.1:7478 http://127.0.0.1:7479 http://127.0.0.1:7480 http://127.0.0.1:7481 http://127.0.0.1:7482 http://127.0.0.1:7483 http://127.0.0.1:7484 http://127.0.0.1:7485 http://127.0.0.1:7486 http://127.0.0.1:7487 http://127.0.0.1:7488 http://127.0.0.1:7489"
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "rogue-studio"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "app",
+      "dmg",
+      "deb",
+      "appimage"
+    ],
+    "category": "Video",
+    "shortDescription": "Your stream. Your studio. Your rules.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "13.0",
+      "frameworks": []
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    },
+    "resources": {
+      "../plugins/examples/": "plugins/",
+      "../streamdeck/release/": "streamdeck/",
+      "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
+      "../LICENSE": "LICENSE"
+    },
+    "publisher": "Rogue Studio",
+    "copyright": "Copyright \u00a9 2026 Rogue Studio contributors. Free software under the GNU GPL.",
+    "license": "GPL-2.0-or-later",
+    "licenseFile": "../LICENSE",
+    "longDescription": "A free streaming and recording studio: scenes and sources, multistreaming, chat bot, overlays, automation, voice commands and sandboxed plugins, built on libobs."
+  }
+}

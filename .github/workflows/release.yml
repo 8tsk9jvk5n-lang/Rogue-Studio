@@ -1,0 +1,140 @@
+# Builds installers for Windows and macOS when a version tag is pushed
+# (git tag v1.2.3 && git push --tags), and attaches them to a draft GitHub
+# release. Signing and self-update switch on when their secrets exist; see
+# docs/RELEASING.md. Without secrets the installers are built unsigned.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows
+            args: ""
+            obs: ""
+          - os: macos-latest
+            label: macOS (Apple silicon)
+            args: "--target aarch64-apple-darwin"
+            obs: "--arch arm64"
+          - os: macos-15-intel # the last Intel image; macos-13 is gone since December 2025
+            label: macOS (Intel)
+            args: "--target x86_64-apple-darwin"
+            obs: "--arch x64"
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    env:
+      # Shown in Settings › About and used by "Report a problem".
+      ROGUE_SOURCE_URL: https://github.com/${{ github.repository }}
+      ROGUE_ISSUES_URL: https://github.com/${{ github.repository }}/issues/new
+      # Keys registered once for all users (docs/RELEASING.md); empty = users
+      # enter their own.
+      # Rogue ID and the online backups, for our own releases. A fork has none, unless it sets its own:
+      # then there are only backups in a file.
+      ROGUE_ID_URL: ${{ vars.ROGUE_ID_URL || (!github.event.repository.fork && 'https://id.rogueinfinite.com') || '' }}
+      ROGUE_STUDIO_ONLINE_URL: ${{ vars.ROGUE_STUDIO_ONLINE_URL || (!github.event.repository.fork && 'https://backups.rogueinfinite.com') || '' }}
+      ROGUE_PULSOID_CLIENT_ID: ${{ vars.ROGUE_PULSOID_CLIENT_ID }}
+      ROGUE_CROWDCONTROL_APP_ID: ${{ vars.ROGUE_CROWDCONTROL_APP_ID }}
+      ROGUE_HYPERATE_API_KEY: ${{ secrets.ROGUE_HYPERATE_API_KEY }}
+      HAS_WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ startsWith(matrix.os, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - run: npm ci
+
+      - name: Third-party notices are current
+        run: npm run notices -- --check
+
+      - name: Fetch libobs and Vosk (checksum-pinned)
+        shell: bash
+        run: |
+          node scripts/fetch-obs.mjs ${{ matrix.obs }}
+          node scripts/fetch-voice.mjs
+
+      - name: Release configuration (updates, Windows signing)
+        shell: bash
+        env:
+          UPDATER_PUBKEY: ${{ vars.UPDATER_PUBKEY }}
+          WINDOWS_CERTIFICATE_THUMBPRINT: ${{ secrets.WINDOWS_CERTIFICATE_THUMBPRINT }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: node scripts/release-config.mjs > release.conf.json
+
+      - name: Import the Windows signing certificate
+        if: runner.os == 'Windows' && env.HAS_WINDOWS_CERTIFICATE == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $pw = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pw | Out-Null
+          Remove-Item $pfx
+
+      - name: Azure Trusted Signing tool
+        if: runner.os == 'Windows' && vars.AZURE_SIGNING_ENDPOINT != ''
+        run: cargo install trusted-signing-cli --locked
+
+      # A secret that isn't set is an empty text here, and then the bundler tries to sign with nothing
+      # and stops. So only the ones that exist go on.
+      - name: Signing keys, if there are any
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD AZURE_CLIENT_ID AZURE_CLIENT_SECRET \
+            AZURE_TENANT_ID APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -n "${!name}" ]; then
+              end="END_$(openssl rand -hex 8)"
+              { echo "$name<<$end"; echo "${!name}"; echo "$end"; } >> "$GITHUB_ENV"
+              echo "$name: there"
+            fi
+          done
+
+      # Started by hand (Actions > Release > Run workflow) it makes the draft of this version, too.
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Rogue Studio __VERSION__
+          releaseBody: Choose your computer below to download and install this version.
+          releaseDraft: true
+          uploadUpdaterJson: ${{ vars.UPDATER_PUBKEY != '' }}
+          args: ${{ matrix.args }} --config release.conf.json

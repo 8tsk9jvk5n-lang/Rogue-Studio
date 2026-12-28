@@ -1,0 +1,86 @@
+import { useEffect, useRef, useState } from "react";
+import { useReadyApp } from "../../app/AppContext";
+import { Card } from "../../components/ui";
+import { toBackendError } from "../../lib/backend";
+
+/** Wait before asking again when no picture came. */
+const RETRY_MS = 250;
+
+/**
+ * Shows the program output. The engine draws preview frames only while this
+ * panel is mounted and the window is visible. Each request waits in the
+ * engine until the picture changed, so a still scene costs nothing and a slow
+ * machine never queues frames. Frames go straight to the <img>, past React.
+ */
+export function PreviewPanel({ feed = "program", title = "Program preview", compact = false }: { feed?: "program" | "studio"; title?: string; compact?: boolean }) {
+  const { backend, engine } = useReadyApp();
+  const ready = engine.state === "ready";
+  const [enabled, setEnabled] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [hasFrame, setHasFrame] = useState(false);
+  const img = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    if (!ready) return;
+    let on = false;
+    const apply = (want: boolean) => {
+      if (want === on) return;
+      on = want;
+      // The program panel switches the engine's preview (both feeds) on and
+      // off; the Studio-mode panel beside it only follows the window.
+      if (feed === "studio") return setEnabled(want);
+      if (!want) setEnabled(false);
+      backend
+        .setPreview(want)
+        .then(() => setEnabled(on && want))
+        .catch((e) => setError(toBackendError(e).message));
+    };
+    const onVisibility = () => apply(document.visibilityState === "visible");
+    onVisibility();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (feed === "program" && on) backend.setPreview(false).catch(() => {});
+    };
+  }, [backend, ready, feed]);
+
+  useEffect(() => {
+    const el = img.current;
+    if (!enabled || !el) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Zero and below: a new viewer, who gets the current picture at once.
+    let n = -Math.floor(Math.random() * 1e9);
+    let seen = false;
+    const ask = () => {
+      n = seen ? Math.max(1, n + 1) : n - 1;
+      const url = feed === "studio" ? backend.studioPreviewUrl(n) : backend.previewUrl(n);
+      if (url) el.src = url;
+    };
+    el.onload = () => {
+      seen = true;
+      setHasFrame(true);
+      ask();
+    };
+    el.onerror = () => {
+      timer = setTimeout(ask, RETRY_MS);
+    };
+    ask();
+    return () => {
+      clearTimeout(timer);
+      el.onload = el.onerror = null;
+    };
+  }, [backend, enabled, feed]);
+
+  return (
+    <Card title={title} description={ready && !compact ? "What viewers see, about 10 frames per second." : undefined}>
+      <div className="relative mx-auto aspect-video w-full max-w-4xl overflow-hidden rounded-md border border-line bg-black">
+        {ready && <img ref={img} alt={title} className={hasFrame ? "h-full w-full object-contain" : "h-full w-full object-contain opacity-0"} />}
+        {!hasFrame && (
+          <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted">
+            {error ?? (ready ? "Waiting for the first frame…" : "The preview appears when the media engine is running.")}
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}

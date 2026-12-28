@@ -1,0 +1,15 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+*.tsbuildinfo
+src-tauri/obs/
+src-tauri/obs-macos/
+src-tauri/voice/
+src-tauri/voice-macos/
+streamdeck/*.sdPlugin/logs/

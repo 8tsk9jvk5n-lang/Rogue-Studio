@@ -1,0 +1,24 @@
+{
+  "id": "app.roguestudio.dice",
+  "name": "Dice roller",
+  "version": "1.0.0",
+  "author": "Rogue Studio",
+  "description": "Viewers type !roll or !roll 2d20 and the result goes to chat. A natural 20 can start a workflow, and \"Roll dice\" is available as a workflow step.",
+  "permissions": ["events:chat", "chat:send"],
+  "settings": [
+    { "key": "command", "label": "Chat command", "type": "text", "default": "roll", "help": "Without the !", "maxLength": 20 },
+    { "key": "maxDice", "label": "Most dice per roll", "type": "number", "default": 10, "min": 1, "max": 100 }
+  ],
+  "actions": [
+    {
+      "id": "roll",
+      "label": "Roll dice",
+      "description": "Rolls dice and posts the result in chat.",
+      "params": [
+        { "key": "count", "label": "Dice", "type": "number", "default": 1, "min": 1, "max": 100 },
+        { "key": "sides", "label": "Sides", "type": "number", "default": 6, "min": 2, "max": 1000 }
+      ]
+    }
+  ],
+  "triggers": [{ "id": "natural20", "label": "Someone rolled a natural 20", "fields": ["user"] }]
+}

@@ -1,0 +1,19 @@
+[package]
+name = "rogue-studio-account"
+version = "0.1.0"
+edition = "2024"
+description = "Optional sign-in with Rogue ID, and the online copy of somebody's backups"
+license = "GPL-2.0-or-later"
+publish = false
+
+[dependencies]
+rogue-studio-core = { path = "../rogue-studio-core" }
+rogue-studio-chat = { path = "../rogue-studio-chat" }
+tokio = { version = "1.54", features = ["net", "io-util", "time"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "form", "http2", "charset"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+ring = "0.17"
+
+[dev-dependencies]
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros"] }

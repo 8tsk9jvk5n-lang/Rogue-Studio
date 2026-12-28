@@ -1,0 +1,22 @@
+[package]
+name = "rogue-studio-integrations"
+version = "0.1.0"
+edition = "2024"
+description = "Connections to other apps and services for Rogue Studio (heart rate, tips, charity, Crowd Control, Streamer.bot, VTube Studio, Discord)"
+license = "GPL-2.0-or-later"
+publish = false
+
+[dependencies]
+rogue-studio-core = { path = "../rogue-studio-core" }
+rogue-studio-chat = { path = "../rogue-studio-chat" }
+tokio = { version = "1.54", features = ["rt", "net", "time", "sync", "macros"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "form", "query", "http2", "charset"] }
+serde_json = "1.0.157"
+tracing = "0.1.45"
+uuid = { version = "1.29.3", features = ["v4"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+ring = "0.17"
+
+[dev-dependencies]
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "io-util"] }

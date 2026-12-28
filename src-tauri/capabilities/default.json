@@ -1,0 +1,48 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissions for the main Rogue Studio window. Plugins are added here explicitly, one by one, as features need them. Dialogs: scene collection import/export file pickers only. Opener: only the sign-in and developer pages of the chat platforms and integrations.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:allow-save",
+    "dialog:allow-open",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://www.twitch.tv/activate*"
+        },
+        {
+          "url": "https://dev.twitch.tv/*"
+        },
+        {
+          "url": "https://www.google.com/device*"
+        },
+        {
+          "url": "https://console.cloud.google.com/*"
+        },
+        {
+          "url": "https://id.kick.com/oauth/authorize*"
+        },
+        {
+          "url": "https://kick.com/settings/developer*"
+        },
+        {
+          "url": "https://www.facebook.com/device*"
+        },
+        {
+          "url": "https://developers.facebook.com/*"
+        },
+        {
+          "url": "https://pulsoid.net/*"
+        },
+        {
+          "url": "https://auth.crowdcontrol.live/*"
+        }
+      ]
+    }
+  ]
+}
