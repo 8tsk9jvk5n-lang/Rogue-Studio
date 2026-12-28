@@ -86,7 +86,7 @@ const runtimes = [
   ["QuickJS-ng (plugin engine, via rquickjs)", "", "MIT", "https://github.com/quickjs-ng/quickjs", ""],
   ["Inter typeface (overlay text)", "4.x", "OFL-1.1", "https://github.com/rsms/inter", ""],
 ];
-const ofl = readFileSync(join(root, "crates/rogue-studio-overlay/fonts/OFL.txt"), "utf8").trim();
+const ofl = readFileSync(join(root, "crates/rogue-studio-overlay/fonts/OFL.txt"), "utf8").replace(/\r\n/g, "\n").trim();
 
 // ---------------------------------------------------------------- output
 const groups = new Map();

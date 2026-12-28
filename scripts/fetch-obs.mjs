@@ -91,29 +91,47 @@ function extractWindows() {
 }
 
 function extractMac() {
+  // --from-app <OBS.app> copies from an app that is already unpacked (for
+  // testing this step without a Mac).
+  if (arg("--from-app")) return copyMacApp(join(resolve(arg("--from-app")), "Contents"));
   const mount = join(work, "mnt");
   mkdirSync(mount);
   execFileSync("hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount, archive], { stdio: "inherit" });
   try {
-    const app = join(mount, "OBS.app", "Contents");
-    const out = join(root, "src-tauri", "obs-macos");
-    rmSync(out, { recursive: true, force: true });
-    // Mirrors OBS.app: Frameworks/, PlugIns/<name>.plugin, Resources/data/libobs.
-    for (const fw of readdirSync(join(app, "Frameworks"))) {
-      if (/^(obs-frontend-api|obs-scripting|libcef|Chromium Embedded Framework|obs-browser)/i.test(fw)) continue;
-      cpSync(join(app, "Frameworks", fw), join(out, "Frameworks", fw), { recursive: true, verbatimSymlinks: true });
-    }
-    for (const name of PLUGINS.macos) {
-      const bundle = join(app, "PlugIns", `${name}.plugin`);
-      if (existsSync(bundle)) cpSync(bundle, join(out, "PlugIns", `${name}.plugin`), { recursive: true, verbatimSymlinks: true });
-    }
-    cpSync(join(app, "Resources", "data", "libobs"), join(out, "Resources", "data", "libobs"), { recursive: true });
-    // Recording/replay helper: libobs looks for it next to the app executable.
-    cpSync(join(app, "MacOS", "obs-ffmpeg-mux"), join(out, "MacOS", "obs-ffmpeg-mux"));
-    console.log(`libobs runtime copied to ${out}`);
+    copyMacApp(join(mount, "OBS.app", "Contents"));
   } finally {
     execFileSync("hdiutil", ["detach", mount], { stdio: "inherit" });
   }
+}
+
+function copyMacApp(app) {
+  const out = join(root, "src-tauri", "obs-macos");
+  rmSync(out, { recursive: true, force: true });
+  // Mirrors OBS.app: Frameworks/, PlugIns/<name>.plugin, Resources/data/libobs.
+  for (const fw of readdirSync(join(app, "Frameworks"))) {
+    if (/^(obs-frontend-api|obs-scripting|libcef|Chromium Embedded Framework|obs-browser)/i.test(fw)) continue;
+    cpSync(join(app, "Frameworks", fw), join(out, "Frameworks", fw), { recursive: true, verbatimSymlinks: true });
+  }
+  for (const name of PLUGINS.macos) {
+    const bundle = join(app, "PlugIns", `${name}.plugin`);
+    if (existsSync(bundle)) cpSync(bundle, join(out, "PlugIns", `${name}.plugin`), { recursive: true, verbatimSymlinks: true });
+  }
+  // libobs's own data (its shaders). Older OBS releases kept it in
+  // Resources/data/libobs; OBS 30 keeps it inside libobs.framework.
+  const data = join(out, "Resources", "data", "libobs");
+  const legacy = join(app, "Resources", "data", "libobs");
+  const framework = join(app, "Frameworks", "libobs.framework", "Versions", "A", "Resources");
+  if (existsSync(legacy)) {
+    cpSync(legacy, data, { recursive: true });
+  } else if (existsSync(join(framework, "default.effect"))) {
+    mkdirSync(data, { recursive: true });
+    for (const f of readdirSync(framework).filter((f) => f.endsWith(".effect"))) cpSync(join(framework, f), join(data, f));
+  } else {
+    throw new Error("libobs's data (default.effect) isn't in this OBS release where expected.");
+  }
+  // Recording/replay helper: libobs looks for it next to the app executable.
+  cpSync(join(app, "MacOS", "obs-ffmpeg-mux"), join(out, "MacOS", "obs-ffmpeg-mux"));
+  console.log(`libobs runtime copied to ${out}`);
 }
 
 try {
