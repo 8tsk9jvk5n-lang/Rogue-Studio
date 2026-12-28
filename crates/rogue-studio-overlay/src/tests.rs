@@ -405,7 +405,7 @@ fn partial_redraw_equals_full_redraw() {
         // Compared as seen (colour × alpha): a rounded corner cut at the edge
         // of an area may round one step differently.
         let seen = |p: &[u8]| [p[0], p[1], p[2], 255].map(|c| (c as i32 * p[3] as i32 + 127) / 255);
-        for (i, (a, b)) in old.chunks_exact(4).zip(full.rgba.chunks_exact(4)).enumerate() {
+        for (i, (a, b)) in old.as_chunks::<4>().0.iter().zip(full.rgba.as_chunks::<4>().0).enumerate() {
             let same = seen(a).iter().zip(seen(b)).all(|(a, b)| (a - b).abs() <= 2);
             assert!(same, "step {step}: pixel ({}, {}) {a:?} vs {b:?}, areas {:?}", i % 400, i / 400, c.areas);
         }

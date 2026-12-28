@@ -67,7 +67,7 @@ try {
   const unpacked = join(work, "wheel");
   mkdirSync(unpacked);
   // A wheel is a zip file; bsdtar ships with Windows 10+.
-  if (process.platform === "win32") execFileSync("tar", ["-xf", file, "-C", unpacked], { stdio: "inherit" });
+  if (process.platform === "win32") execFileSync(windowsTar(), ["-xf", file, "-C", unpacked], { stdio: "inherit" });
   else execFileSync("unzip", ["-q", file, "-d", unpacked], { stdio: "inherit" });
   const out = join(root, "src-tauri", wheel.out);
   rmSync(out, { recursive: true, force: true });
@@ -85,4 +85,10 @@ try {
   console.log(`Vosk copied to ${out}`);
 } finally {
   rmSync(work, { recursive: true, force: true });
+}
+
+// Windows' own tar (bsdtar) unpacks zip files. Git Bash puts GNU tar first on
+// PATH, which reads "C:" in a path as a remote host, so name it directly.
+function windowsTar() {
+  return join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
 }

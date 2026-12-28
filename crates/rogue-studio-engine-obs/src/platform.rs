@@ -59,6 +59,7 @@ pub const APP_AUDIO_ID: &str = "wasapi_process_output_capture";
 pub const WINDOW_PRIORITY_EXE: i64 = 2;
 
 pub enum Setting<'a> {
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     Str(&'a str),
     #[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
     Int(i64),

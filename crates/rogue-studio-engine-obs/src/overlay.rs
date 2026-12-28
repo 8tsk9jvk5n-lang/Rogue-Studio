@@ -76,7 +76,7 @@ impl Shown {
             p.stale = false;
             let (w, h) = (p.area.width(), p.area.height());
             let (from, to) = (p.area.x0 as usize * 4, p.area.x1 as usize * 4);
-            let empty = (p.area.y0 as usize..p.area.y1 as usize).all(|y| rgba[y * stride + from..y * stride + to].chunks_exact(4).all(|px| px[3] == 0));
+            let empty = (p.area.y0 as usize..p.area.y1 as usize).all(|y| rgba[y * stride + from..y * stride + to].as_chunks::<4>().0.iter().all(|px| px[3] == 0));
             if empty {
                 if !p.texture.is_null() {
                     spare.push((w, h, std::mem::replace(&mut p.texture, std::ptr::null_mut())));
@@ -89,7 +89,7 @@ impl Shown {
             for y in p.area.y0 as usize..p.area.y1 as usize {
                 scratch.extend_from_slice(&rgba[y * stride + from..y * stride + to]);
             }
-            for px in scratch.chunks_exact_mut(4).filter(|px| px[3] != 255) {
+            for px in scratch.as_chunks_mut::<4>().0.iter_mut().filter(|px| px[3] != 255) {
                 let a = px[3] as u32;
                 px[..3].iter_mut().for_each(|c| *c = ((*c as u32 * a + 127) / 255) as u8);
             }

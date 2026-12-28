@@ -471,7 +471,7 @@ fn load_image(path: &str) -> Option<Pixmap> {
     }
     let rgba = image::open(path).ok()?.to_rgba8();
     let mut data = rgba.into_raw();
-    for px in data.chunks_exact_mut(4) {
+    for px in data.as_chunks_mut::<4>().0.iter_mut() {
         let a = px[3] as u32;
         for c in &mut px[..3] {
             *c = ((*c as u32 * a + 127) / 255) as u8;
@@ -970,7 +970,7 @@ fn viewer_count(live: &LiveState, platform: &str) -> Option<u64> {
 
 /// Premultiplied to straight alpha.
 fn straight_alpha(rgba: &mut [u8]) {
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0.iter_mut() {
         let a = px[3] as u32;
         if a != 0 && a != 255 {
             for c in &mut px[..3] {

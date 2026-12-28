@@ -132,9 +132,12 @@ jobs:
       - name: Install libobs, plugins, ffmpeg, Xvfb
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libobs-dev obs-plugins obs-studio ffmpeg xvfb libwebkit2gtk-4.1-dev librsvg2-dev
+          sudo apt-get install -y --no-install-recommends libobs-dev obs-plugins obs-studio ffmpeg xvfb openbox libwebkit2gtk-4.1-dev librsvg2-dev
+      # Window capture (XComposite) needs a window manager on the screen.
       - name: Engine end-to-end test
-        run: xvfb-run -a -s "-screen 0 1920x1080x24" env ROGUE_OBS_TEST=1 cargo test -p rogue-studio-engine-obs -- --nocapture
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24 +extension COMPOSITE" bash -c \
+            'openbox & sleep 2; ROGUE_OBS_TEST=1 cargo test -p rogue-studio-engine-obs -- --nocapture'
 
   e2e-linux:
     name: End-to-end tests (Linux)
