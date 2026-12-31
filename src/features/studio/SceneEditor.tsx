@@ -29,6 +29,7 @@ import { Button, Dialog, Field, Notice, Select, Spinner, TextInput } from "../..
 import { Menu, type MenuAt, type MenuItem } from "../../components/ui/Menu";
 import { toBackendError } from "../../lib/backend";
 import type { PlacedLayer, SceneItem, ScenesState, SourceSpec, Transform } from "../../lib/types";
+import { keyOf } from "../audio/AddSoundDialog";
 import { useGoLive } from "../live/goLive";
 import { useRecording } from "../recordings/useRecording";
 import { AddSourceDialog } from "./AddSourceDialog";
@@ -78,6 +79,9 @@ export function SceneEditor() {
   const closeMenu = useCallback(() => setMenu(null), []);
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const [removed, setRemoved] = useState<string | null>(null);
+  /** A channel of the mixer whose properties are open, and the one just removed. */
+  const [channelId, setChannelId] = useState<string | null>(null);
+  const [removedChannel, setRemovedChannel] = useState<SceneItem | null>(null);
   const [copied, setCopied] = useState<SceneItem | null>(null);
   const [histories, setHistories] = useState<Record<string, History>>({});
   const [details, setDetails] = useState(true);
@@ -122,6 +126,7 @@ export function SceneEditor() {
     async (fn: () => Promise<ScenesState>, how?: { open?: boolean }) => {
       setError(null);
       setRemoved(null);
+      setRemovedChannel(null);
       try {
         commit(await fn(), how);
         return true;
@@ -143,8 +148,10 @@ export function SceneEditor() {
       setNotice(null);
       const there = itemsOf(now.current, editing) ?? [];
       const label = KIND_META[spec.kind].label;
+      const channel = now.current?.mixer.find((c) => keyOf(c.source) === keyOf(spec));
       const next = await backend.addSceneItem(editing, spec, name ?? (WITH_FILE.has(spec.kind) ? undefined : freeName(label, there.map((i) => i.name))));
-      if (DEVICES.has(spec.kind) && there.some((i) => JSON.stringify(i.source) === JSON.stringify(spec)))
+      if (channel) setNotice(`“${channel.name}” in the mixer has this sound already, for every scene. You hear it once.`);
+      else if (DEVICES.has(spec.kind) && there.some((i) => JSON.stringify(i.source) === JSON.stringify(spec)))
         setNotice(`${label} was in this scene already, so you now hear it twice as loud. Remove one of them.`);
       commit(next);
       const added = itemsOf(next, editing)?.at(-1);
@@ -255,6 +262,7 @@ export function SceneEditor() {
   const items = active?.items ?? [];
   const order = topFirst(items);
   const selected = (picked && "layer" in picked && items.find((i) => i.id === picked.layer)) || null;
+  const channel = (!picked && st.mixer.find((c) => c.id === channelId)) || null;
   const folder = picked && "folder" in picked && order.some((l) => l.folder === picked.folder) ? picked.folder : null;
   const chosen = selected || folder !== null ? picked : null;
 
@@ -298,6 +306,15 @@ export function SceneEditor() {
   async function removeChosen() {
     if (selected) return removeSource(selected);
     if (folder !== null && (await arrange(renameFolder(order, folder, null)))) setPicked(null);
+  }
+
+  /** With its volume and filters. */
+  async function putChannelBack(c: SceneItem) {
+    await run(async () => {
+      const made = await backend.addMixerChannels([{ source: c.source, name: c.name }]);
+      const back = made.mixer.find((x) => JSON.stringify(x.source) === JSON.stringify(c.source));
+      return back ? backend.updateSceneItem(back.id, { audio: c.audio, filters: c.filters }) : made;
+    });
   }
 
   /** Puts a copy in the open scene; it may come from another one. */
@@ -398,6 +415,12 @@ export function SceneEditor() {
             <Button size="sm" onClick={() => void go("undo")}>Put it back</Button>
           </p>
         )}
+        {removedChannel && (
+          <p role="status" className="flex min-w-0 items-center gap-2 text-xs text-muted">
+            <span className="truncate">Removed “{removedChannel.name}” from the mixer.</span>
+            <Button size="sm" onClick={() => void putChannelBack(removedChannel)}>Put it back</Button>
+          </p>
+        )}
         <span className="flex-1" />
         <div className="flex items-center gap-0.5">
           <IconButton label="Undo" disabled={!history.undo.length} onClick={() => void go("undo")}><Undo2 className="size-4" /></IconButton>
@@ -483,9 +506,9 @@ export function SceneEditor() {
         </div>
         {details && (
           <section aria-label="Properties" className="flex w-72 shrink-0 flex-col rounded-lg border border-line bg-panel">
-            <h2 className="shrink-0 truncate border-b border-line px-3 py-2 text-xs font-semibold">{selected ? `Properties of “${selected.name}”` : "Properties"}</h2>
+            <h2 className="shrink-0 truncate border-b border-line px-3 py-2 text-xs font-semibold">{selected ?? channel ? `Properties of “${(selected ?? channel)!.name}”` : "Properties"}</h2>
             <div className="min-h-0 flex-1 overflow-y-auto p-3">
-              {selected ? <PropertiesPanel item={selected} missing={layout?.missing.includes(selected.id) ?? false} run={run} /> : <p className="text-sm text-muted">Choose a source, in the list or in the preview, to change it here.</p>}
+              {selected ? <PropertiesPanel item={selected} missing={layout?.missing.includes(selected.id) ?? false} run={run} /> : channel ? <PropertiesPanel item={channel} missing={false} run={run} /> : <p className="text-sm text-muted">Choose a source, in the list or in the preview, to change it here.</p>}
             </div>
           </section>
         )}
@@ -543,7 +566,20 @@ export function SceneEditor() {
             />
           )}
         </Dock>
-        <MixerDock items={live?.items ?? []} onChange={(id, audio) => void run(() => backend.updateSceneItem(id, { audio }))} onAdd={live?.id === editing ? (kind) => void add({ kind, deviceId: null }).catch((e) => setError(toBackendError(e).message)) : undefined} />
+        <MixerDock
+          items={live?.items ?? []}
+          mixer={st.mixer}
+          picked={channel?.id ?? null}
+          onChange={(id, audio) => void run(() => backend.updateSceneItem(id, { audio }))}
+          onAdded={commit}
+          onPick={(id) => {
+            setPicked(null);
+            setChannelId(id);
+            setDetails(true);
+          }}
+          onRemove={(c) => void run(() => backend.removeSceneItem(c.id)).then((ok) => ok && setRemovedChannel(c))}
+          onError={setError}
+        />
         <TransitionDock />
         <ControlsDock studio={studio} onStudio={(on) => void run(() => backend.setStudioMode(on))} />
       </div>

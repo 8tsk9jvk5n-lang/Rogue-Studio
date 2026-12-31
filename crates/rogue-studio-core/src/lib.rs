@@ -25,6 +25,7 @@ pub mod destinations;
 pub mod error;
 pub mod integrations;
 pub mod media;
+pub mod mixer;
 pub mod overlays;
 pub mod plugins;
 pub mod profiles;

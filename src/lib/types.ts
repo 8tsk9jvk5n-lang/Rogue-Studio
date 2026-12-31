@@ -424,6 +424,8 @@ export interface ScenesState {
   collections: CollectionSummary[];
   collection: Collection;
   activeSceneId: string;
+  /** Sound that plays in every scene and isn't a source of one. */
+  mixer: SceneItem[];
   studioSceneId: string | null;
   engineWarning: string | null;
 }

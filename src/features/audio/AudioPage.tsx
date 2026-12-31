@@ -1,12 +1,13 @@
-import { Mic, Music, Volume2, VolumeX } from "lucide-react";
+import { Mic, Music, Plus, Trash2, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useReadyApp } from "../../app/AppContext";
-import { Badge, Card, Notice, PageHeader, Select, Spinner, cx } from "../../components/ui";
+import { Badge, Button, Card, Notice, PageHeader, Select, Spinner, cx } from "../../components/ui";
 import { toBackendError } from "../../lib/backend";
 import type { AudioProps, Monitoring, SceneItem, ScenesState } from "../../lib/types";
+import { AddSoundDialog, keyOf } from "./AddSoundDialog";
 import { hasAudio, Levels, Meter, METER_FLOOR, Peak, useLevels, useVolume, volumeText } from "./meters";
 
-function ChannelStrip({ item, levels, onChange, isPro }: { item: SceneItem; levels: Levels; onChange: (a: AudioProps) => void; isPro: boolean }) {
+function ChannelStrip({ item, levels, onChange, isPro, onRemove }: { item: SceneItem; levels: Levels; onChange: (a: AudioProps) => void; isPro: boolean; /** Only for a channel that isn't a source. */ onRemove?: () => void }) {
   const Icon = item.source.kind === "microphone" ? Mic : item.source.kind === "mediaFile" ? Music : Volume2;
   const set = (patch: Partial<AudioProps>) => onChange({ ...item.audio, ...patch });
   const [vol, setVol] = useVolume(item, onChange);
@@ -17,6 +18,7 @@ function ChannelStrip({ item, levels, onChange, isPro }: { item: SceneItem; leve
         <Icon className="size-4 shrink-0 text-muted" aria-hidden />
         <span className="truncate text-sm font-medium">{item.name}</span>
         {!item.visible && <Badge>Hidden</Badge>}
+        {onRemove && <Badge>All scenes</Badge>}
       </div>
       <div className="space-y-2">
         <Meter levels={levels} id={item.id} />
@@ -78,6 +80,11 @@ function ChannelStrip({ item, levels, onChange, isPro }: { item: SceneItem; leve
         >
           {item.audio.muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
         </button>
+        {onRemove && (
+          <Button size="sm" variant="ghost" aria-label={`Remove ${item.name} from the mixer`} title="Remove from the mixer" onClick={onRemove}>
+            <Trash2 className="size-3.5" />
+          </Button>
+        )}
       </div>
     </li>
   );
@@ -96,7 +103,10 @@ export function AudioPage() {
   }, [backend]);
 
   const scene = st?.collection.scenes.find((s) => s.id === st.activeSceneId);
-  const items = scene?.items.filter(hasAudio) ?? [];
+  const mixer = st?.mixer ?? [];
+  const inMixer = new Set(mixer.map((c) => keyOf(c.source)));
+  const items = [...mixer, ...(scene?.items.filter((i) => hasAudio(i) && !inMixer.has(keyOf(i.source))) ?? [])];
+  const [adding, setAdding] = useState(false);
   const levels = useLevels(items.length > 0);
 
 
@@ -104,8 +114,10 @@ export function AudioPage() {
     <div>
       <PageHeader
         title="Audio"
-        description="Mixer for the active scene. Meters show each source's level after its volume; a muted source keeps its meter so you can check it is working."
+        description="The sound of all scenes, and of the scene that's open. Meters show each source's level after its volume; a muted source keeps its meter so you can check it is working."
+        actions={<Button variant="primary" icon={<Plus className="size-4" />} disabled={engine.state !== "ready"} onClick={() => setAdding(true)}>Add sound</Button>}
       />
+      <AddSoundDialog open={adding} mixer={mixer} onClose={() => setAdding(false)} onAdded={setSt} />
       {engine.state !== "ready" && (
         <Notice tone="warning" title="Meters need the media engine" className="mb-4">
           Volume and mute settings are saved and apply as soon as the engine runs.
@@ -116,7 +128,7 @@ export function AudioPage() {
         {!st ? (
           <Spinner label="Loading…" />
         ) : items.length === 0 ? (
-          <p className="text-sm text-muted">This scene has no microphone, desktop audio, application audio or media source. Add one in Studio.</p>
+          <p className="text-sm text-muted">No sound yet: viewers would hear nothing. Choose Add sound.</p>
         ) : (
           <ul aria-label="Mixer" className="divide-y divide-line">
             {items.map((item) => (
@@ -125,12 +137,13 @@ export function AudioPage() {
                 item={item}
                 levels={levels}
                 isPro={isPro}
+                onRemove={mixer.some((c) => c.id === item.id) ? () => void backend.removeSceneItem(item.id).then(setSt).catch((e) => setError(toBackendError(e).message)) : undefined}
                 onChange={(audio) => backend.updateSceneItem(item.id, { audio }).then(setSt).catch((e) => setError(toBackendError(e).message))}
               />
             ))}
           </ul>
         )}
-        <p className="mt-4 text-xs text-muted">Noise suppression, gate, compressor, limiter, gain and EQ: select a source in Studio and use its Filters section.</p>
+        <p className="mt-4 text-xs text-muted">Noise suppression, gate, compressor, limiter, gain and EQ: in Studio, click the name in the mixer or the source, and use its Filters section.</p>
       </Card>
     </div>
   );

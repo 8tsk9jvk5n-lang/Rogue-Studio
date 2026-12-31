@@ -46,17 +46,17 @@ export function Peak({ levels, item }: { levels: Levels; item: SceneItem }) {
  * transforms change, so the browser moves layers instead of laying out and
  * painting again.
  */
-export function Meter({ levels, id }: { levels: Levels; id: string }) {
+export function Meter({ levels, id, thin }: { levels: Levels; id: string; /** For the small mixer in Studio. */ thin?: boolean }) {
   const level = useLevel(levels, id);
   const channels = level?.peakDb.length ? level.peakDb.length : 2;
   return (
-    <div className="space-y-1" aria-hidden>
+    <div className={thin ? "space-y-0.5" : "space-y-1"} aria-hidden>
       {Array.from({ length: channels }, (_, c) => {
         const mag = db(level?.magnitudeDb[c]);
         const peak = db(level?.peakDb[c]);
         const clipping = peak >= -0.5;
         return (
-          <div key={c} className="relative h-2 overflow-hidden rounded-sm bg-panel-3">
+          <div key={c} className={cx("relative overflow-hidden rounded-sm bg-panel-3", thin ? "h-1" : "h-2")}>
             <div className={cx("absolute inset-0", level?.muted && "bg-faint")} style={{ backgroundImage: level?.muted ? undefined : ZONES }} />
             {/* Covers what's above the level, so colours stay tied to dB values. */}
             <div className="absolute inset-0 origin-right bg-panel-3 will-change-transform" style={{ transform: `scaleX(${1 - pct(mag) / 100})` }} />

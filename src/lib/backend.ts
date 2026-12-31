@@ -137,7 +137,9 @@ export interface Backend {
   reorderScenes(ids: string[]): Promise<ScenesState>;
   setActiveScene(id: string): Promise<ScenesState>;
   addSceneItem(sceneId: string, source: SourceSpec, name?: string): Promise<ScenesState>;
+  /** Also changes a channel of the mixer. */
   updateSceneItem(id: string, patch: ItemPatch): Promise<ScenesState>;
+  addMixerChannels(channels: { source: SourceSpec; name: string }[]): Promise<ScenesState>;
   removeSceneItem(id: string): Promise<ScenesState>;
   reorderSceneItems(sceneId: string, ids: string[]): Promise<ScenesState>;
   /** Order (bottom to top) and folders of a scene's layers. */
@@ -415,6 +417,7 @@ export const tauriBackend: Backend = {
   reorderScenes: (ids) => call("reorder_scenes", { ids }),
   setActiveScene: (id) => call("set_active_scene", { id }),
   addSceneItem: (sceneId, source, name) => call("add_scene_item", { sceneId, source, name: name ?? null }),
+  addMixerChannels: (channels) => call("add_mixer_channels", { channels }),
   updateSceneItem: (id, patch) => call("update_scene_item", { id, patch }),
   removeSceneItem: (id) => call("remove_scene_item", { id }),
   reorderSceneItems: (sceneId, ids) => call("reorder_scene_items", { sceneId, ids }),

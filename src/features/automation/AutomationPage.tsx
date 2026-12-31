@@ -143,7 +143,7 @@ function Variables({ data, setData }: { data: AutomationOverview; setData: (d: A
 export function AutomationPage() {
   const { backend } = useReadyApp();
   const [data, setData] = useState<AutomationOverview | null>(null);
-  const [refs, setRefs] = useState<Refs>({ scenes: [], overlays: [], plugins: [] });
+  const [refs, setRefs] = useState<Refs>({ scenes: [], mixer: [], overlays: [], plugins: [] });
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -154,7 +154,7 @@ export function AutomationPage() {
   const loadRefs = useCallback(async () => {
     const [scenes, summaries, plugins] = await Promise.all([backend.getScenes().catch(() => null), backend.listOverlays().catch(() => []), backend.listPlugins().catch(() => null)]);
     const overlays = await Promise.all(summaries.map((s) => backend.getOverlay(s.id).catch(() => null)));
-    setRefs({ scenes: scenes?.collection.scenes ?? [], overlays: overlays.filter((o): o is NonNullable<typeof o> => !!o), plugins: plugins?.plugins ?? [] });
+    setRefs({ scenes: scenes?.collection.scenes ?? [], mixer: scenes?.mixer ?? [], overlays: overlays.filter((o): o is NonNullable<typeof o> => !!o), plugins: plugins?.plugins ?? [] });
   }, [backend]);
 
   useEffect(() => {

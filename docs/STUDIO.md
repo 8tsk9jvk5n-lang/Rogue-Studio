@@ -29,6 +29,18 @@ Everything in a scene is a source. The top of the list is drawn on top.
 A new scene opens at once. While you stream or record it doesn't: viewers
 would see it empty.
 
+## Sound
+
+- **+** under **Audio mixer** shows everything on your computer that can make
+  sound: outputs, also the channels of Wave Link or Voicemeeter, microphones,
+  and on Windows single programs. Tick what you want and choose **Add**.
+- These channels play in every scene, and aren't in your list of sources.
+- Click the name of a channel for its name, device and filters.
+- Want sound in one scene only? Add it with **+** under **Sources**.
+- Sound that's in the mixer and in a scene plays once.
+- A mix that has the other channels in it makes them sound twice. Add the mix,
+  or the channels, not both.
+
 ## Folders
 
 Choose a source and press **Put in a new folder**, then drag others onto the

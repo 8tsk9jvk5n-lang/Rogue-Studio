@@ -299,6 +299,9 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     recording: null as null | { path: string; polls: number },
     /** What was opened outside the program. */
     opened: [] as string[],
+    mixer: [] as SceneItem[],
+    /** Channels of a sound program, next to the standard output. */
+    outputs: [] as string[],
     /** Ids of layers whose file is gone. */
     missing: [] as string[],
     history: [] as import("../lib/types").RecordingEntry[],
@@ -408,6 +411,8 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
   const coll = () => db.collections.find((c) => c.id === db.settings.activeCollectionId)!;
   const sceneOf = (id: string) => coll().scenes.find((x) => x.id === id) ?? fail("not_found", "Scene was not found.");
   const itemOf = (id: string): [SceneItem, string] => {
+    const channel = db.mixer.find((c) => c.id === id);
+    if (channel) return [channel, ""];
     for (const sc of coll().scenes) {
       const it = sc.items.find((i) => i.id === id);
       if (it) return [it, sc.id];
@@ -424,6 +429,7 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     collections: db.collections.map(({ id, name }) => ({ id, name })),
     collection: clone(coll()),
     activeSceneId: db.settings.activeSceneId!,
+    mixer: clone(db.mixer),
     studioSceneId: db.studioScene,
     engineWarning: null,
   });
@@ -563,6 +569,7 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
       if (kind === "display") return [{ id: "0", name: "Display 1 (1920×1080)", kind, isDefault: true }];
       if (kind === "microphone") return [{ id: "default", name: "Default microphone", kind, isDefault: true }];
       if (kind === "window") return clone(db.windows);
+      if (kind === "audioOutput") return db.outputs.map((name) => ({ id: `{${name}}`, name, kind, isDefault: false }));
       return [];
     },
     async startStream(request) {
@@ -702,6 +709,13 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
       sceneOf(sceneId).items.push({ id: `i-${++seq}`, name: name ?? ITEM_NAMES[source.kind], source: clone(source), visible: true, locked: false, transform: { ...DEFAULT_T }, audio: { ...DEFAULT_A }, filters: [], folder: null });
       return state();
     },
+    async addMixerChannels(channels) {
+      for (const { source, name } of channels) {
+        if (db.mixer.some((c) => JSON.stringify(c.source) === JSON.stringify(source))) continue;
+        db.mixer.push({ id: `c-${++seq}`, name, source: clone(source), visible: true, locked: false, transform: { ...DEFAULT_T }, audio: { ...DEFAULT_A }, filters: [], folder: null });
+      }
+      return state();
+    },
     async updateSceneItem(id, patch) {
       const [it] = itemOf(id);
       const locked = patch.locked ?? it.locked;
@@ -713,6 +727,8 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     },
     async removeSceneItem(id) {
       const [, sid] = itemOf(id);
+      db.mixer = db.mixer.filter((c) => c.id !== id);
+      if (!sid) return state();
       const sc = sceneOf(sid);
       sc.items = sc.items.filter((i) => i.id !== id);
       return state();

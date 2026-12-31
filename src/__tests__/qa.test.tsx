@@ -52,20 +52,86 @@ describe("recordings", () => {
   });
 });
 
-describe("sound in a new scene", () => {
-  it("is missing, says so, and is one click away; twice the same is pointed out", async () => {
-    const { user, db } = renderApp({ engineReady: true });
-    await user.click(await screen.findByRole("button", { name: "Studio" }));
-    await user.click(await screen.findByRole("button", { name: "Add scene" }));
-    expect(await screen.findByText(/viewers would hear nothing/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add microphone" }));
-    const items = () => db.collections[0].scenes.at(-1)!.items;
-    await waitFor(() => expect(items().map((i) => i.name)).toEqual(["Microphone"]));
+describe("the mixer", () => {
+  const studio = async () => {
+    const r = renderApp({ engineReady: true });
+    await r.user.click(await screen.findByRole("button", { name: "Studio" }));
+    await screen.findByRole("region", { name: "Audio mixer" });
+    return { ...r, dock: () => within(screen.getByRole("region", { name: "Audio mixer" })), names: () => r.db.mixer.map((c) => c.name) };
+  };
+
+  it("takes channels from a list, for every scene, without making them sources", async () => {
+    const { user, db, dock, names } = await studio();
+    db.outputs = ["Game (Wave Link)", "Music (Wave Link)", "Voice Chat (Wave Link)"];
+    db.mixer = [];
+    const sources = JSON.stringify(db.collections);
+    await user.click(dock().getByRole("button", { name: "Add sound" }));
+    const dlg = within(screen.getByRole("dialog"));
+    expect(dlg.getByRole("button", { name: "Add" })).toBeDisabled();
+    await user.click(await dlg.findByLabelText(/Game/));
+    await user.click(dlg.getByLabelText(/Music/));
+    await user.click(dlg.getByLabelText(/Voice Chat/));
+    await user.click(dlg.getByLabelText(/Voice Chat/));
+    await user.click(dlg.getByRole("button", { name: "Add 2 channels" }));
+    await waitFor(() => expect(names()).toEqual(["Game (Wave Link)", "Music (Wave Link)"]));
+    expect(JSON.stringify(db.collections)).toBe(sources);
+    expect(within(screen.getByRole("list", { name: "Layers" })).queryByText(/Wave Link/)).toBeNull();
+
+    // Also there in a new scene, and known as "in the mixer" next time.
+    await user.click(screen.getByRole("button", { name: "Add scene" }));
+    expect(await dock().findByRole("slider", { name: "Game (Wave Link) volume" })).toBeInTheDocument();
+    await user.click(dock().getByRole("button", { name: "Add sound" }));
+    expect(await within(screen.getByRole("dialog")).findByLabelText(/Game/)).toBeDisabled();
+  });
+
+  it("mutes, removes and puts back a channel with its volume", async () => {
+    const { user, db, dock, names } = await studio();
+    await user.click(screen.getByRole("button", { name: "Add scene" }));
+    await user.click(await dock().findByRole("button", { name: "Add desktop audio" }));
+    await user.click(await dock().findByRole("button", { name: "Mute Desktop audio" }));
+    await waitFor(() => expect(db.mixer[0].audio.muted).toBe(true));
+    await user.click(dock().getByRole("button", { name: "Remove Desktop audio from the mixer" }));
+    await waitFor(() => expect(names()).toEqual([]));
+    await user.click(await screen.findByRole("button", { name: "Put it back" }));
+    await waitFor(() => expect(db.mixer.map((c) => c.audio.muted)).toEqual([true]));
+  });
+
+  it("opens the name, device and filters of a channel", async () => {
+    const { user, db, dock } = await studio();
+    await user.click(screen.getByRole("button", { name: "Add scene" }));
+    await user.click(await dock().findByRole("button", { name: "Add microphone" }));
+    await user.click(await dock().findByRole("button", { name: "Microphone" }));
+    const panel = within(screen.getByRole("region", { name: "Properties" }));
+    const name = panel.getByLabelText("Name");
+    await user.clear(name);
+    await user.type(name, "My voice{Enter}");
+    await waitFor(() => expect(db.mixer[0].name).toBe("My voice"));
+    expect(panel.queryByText("Fit to canvas")).toBeNull();
+  });
+
+  it("shows sound once when it's in the mixer and in the scene, and says so", async () => {
+    const { user, dock, names } = await studio();
+    await user.click(dock().getByRole("button", { name: "Add sound" }));
+    await user.click(await within(screen.getByRole("dialog")).findByLabelText(/^Microphone/));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(names()).toEqual(["Microphone"]));
+    expect(dock().getAllByRole("slider")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Add source" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Microphone" }));
     await user.click(await within(screen.getByRole("dialog")).findByRole("button", { name: "Add" }));
-    await waitFor(() => expect(items().map((i) => i.name)).toEqual(["Microphone", "Microphone 2"]));
-    expect(screen.getByText(/twice as loud/)).toBeInTheDocument();
+    expect(await screen.findByText(/You hear it once/)).toBeInTheDocument();
+  });
+
+  it("is also on the Audio page", async () => {
+    const { user, db } = renderApp({ engineReady: true });
+    await screen.findByRole("heading", { name: "Overview", level: 1 });
+    db.outputs = ["Music (Wave Link)"];
+    await user.click(nav().getByRole("button", { name: "Audio" }));
+    await user.click(await screen.findByRole("button", { name: "Add sound" }));
+    await user.click(await within(screen.getByRole("dialog")).findByLabelText(/Music/));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add" }));
+    await user.click(await screen.findByRole("button", { name: "Remove Music (Wave Link) from the mixer" }));
+    await waitFor(() => expect(db.mixer).toEqual([]));
   });
 });
 

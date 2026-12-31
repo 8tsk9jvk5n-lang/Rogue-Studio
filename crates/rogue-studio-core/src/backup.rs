@@ -43,6 +43,7 @@ const TABLES: &[Table] = &[
     table("scene_collections", &["id", "name", "created_at", "updated_at"]),
     table("scenes", &["id", "collection_id", "name", "position", "created_at", "updated_at", "folder"]),
     table("scene_items", &["id", "scene_id", "name", "source", "visible", "locked", "transform", "position", "audio", "filters", "folder"]),
+    table("mixer_channels", &["id", "name", "source", "audio", "filters", "position"]),
     table(
         "destinations",
         &[
@@ -281,6 +282,7 @@ fn prove(conn: &Connection) -> CoreResult<()> {
     json_column::<settings::AppSettings>(conn, "SELECT data FROM app_settings", "settings", |s| s.validate().is_ok())?;
     json_column::<settings::ProfileSettings>(conn, "SELECT settings FROM profiles", "profiles", |s| s.validate().is_ok())?;
     json_column::<crate::media::SourceSpec>(conn, "SELECT source FROM scene_items", "scenes", |_| true)?;
+    json_column::<crate::media::SourceSpec>(conn, "SELECT source FROM mixer_channels", "sound channels", |s| s.is_audio())?;
     json_column::<bot::moderation::ModerationConfig>(conn, "SELECT value FROM bot_config WHERE key = 'moderation'", "chat rules", |_| true)?;
     json_column::<bot::loyalty::LoyaltyConfig>(conn, "SELECT value FROM bot_config WHERE key = 'loyalty'", "points", |_| true)?;
     let read = || -> CoreResult<()> {

@@ -3,7 +3,7 @@
   "Name": "Rogue Studio",
   "Author": "Rogue Infinite",
   "Description": "Go live, record, switch scenes, run workflows, mute, and show or change variables in Rogue Studio, right from your keys.",
-  "Version": "0.2.1.0",
+  "Version": "0.2.2.0",
   "UUID": "app.roguestudio.desktop",
   "Category": "Rogue Studio",
   "CategoryIcon": "imgs/category",

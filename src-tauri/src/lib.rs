@@ -248,6 +248,7 @@ pub fn run() {
             commands::remove_scene_item,
             commands::reorder_scene_items,
             commands::arrange_scene_items,
+            commands::add_mixer_channels,
             commands::open_recording,
             about::open_download_page,
             commands::profile_waits,

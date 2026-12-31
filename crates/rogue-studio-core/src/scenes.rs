@@ -78,11 +78,11 @@ pub struct ItemPatch {
     pub filters: Option<Vec<FilterSpec>>,
 }
 
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-fn normalize_name(name: &str, what: &str) -> CoreResult<String> {
+pub(crate) fn normalize_name(name: &str, what: &str) -> CoreResult<String> {
     let t = name.trim();
     if t.is_empty() {
         return Err(CoreError::validation(format!("{what} name cannot be empty.")));
@@ -616,8 +616,12 @@ pub fn import_collection(conn: &mut Connection, json: &str) -> CoreResult<Collec
 
 pub fn program_for_scene(conn: &Connection, scene_id: &str) -> CoreResult<ProgramSpec> {
     scene_collection(conn, scene_id)?;
+    let channels = crate::mixer::list(conn)?;
+    // What's in the mixer for every scene plays from there, not twice.
     let items = load_items(conn, scene_id)?
         .into_iter()
+        .filter(|i| !channels.iter().any(|c| c.source == i.source))
+        .chain(channels.iter().cloned())
         .map(|i| ProgramItem { id: i.id, source: i.source, transform: i.transform, visible: i.visible, audio: i.audio, filters: i.filters })
         .collect();
     Ok(ProgramSpec { items })

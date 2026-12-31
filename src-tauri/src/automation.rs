@@ -10,6 +10,7 @@ use rogue_studio_core::automation::{self as core, Action, Decision, Event, Event
 use rogue_studio_core::integrations::Service;
 use rogue_studio_core::media::Monitoring;
 use rogue_studio_core::overlays::{self, WidgetKind};
+use rogue_studio_core::mixer;
 use rogue_studio_core::scenes::{self, ItemPatch};
 use rogue_studio_core::secrets::{SecretKey, SecretString};
 use rogue_studio_core::{CoreError, now_millis};
@@ -325,6 +326,10 @@ async fn run(app: AppHandle, wf: Workflow, first: Event) {
 }
 
 fn find_item(state: &AppState, scene_id: &str, item_id: &str) -> Result<scenes::SceneItem, String> {
+    // In the mixer for every scene: then it doesn't matter which one was chosen.
+    if let Ok(Some(channel)) = state.with_db(|db| mixer::get(db.conn(), item_id)) {
+        return Ok(channel);
+    }
     let (sid, item) = state.with_db(|db| scenes::get_item(db.conn(), item_id)).map_err(|_| "That source no longer exists.".to_string())?;
     if sid != scene_id {
         return Err("That source is no longer in the chosen scene.".into());
@@ -381,8 +386,14 @@ async fn perform(app: &AppHandle, wf_id: &str, ev: &Event, action: &Action) -> R
             }
             let m = muted.apply(item.audio.muted);
             let audio = rogue_studio_core::media::AudioProps { muted: m, ..item.audio };
-            state.with_db(|db| scenes::update_item(db.conn(), item_id, ItemPatch { audio: Some(audio), ..Default::default() })).map_err(|e| e.message)?;
-            refresh_scene(app, &state, scene_id)?;
+            let patch = ItemPatch { audio: Some(audio), ..Default::default() };
+            if state.with_db(|db| mixer::update(db.conn(), item_id, &patch)).map_err(|e| e.message)? {
+                crate::commands::scenes_state_with(&state, true, false).map_err(|e| e.message)?;
+                let _ = app.emit("scenes-changed", ());
+            } else {
+                state.with_db(|db| scenes::update_item(db.conn(), item_id, patch)).map_err(|e| e.message)?;
+                refresh_scene(app, &state, scene_id)?;
+            }
             Ok(format!("{} {}", item.name, if m { "muted" } else { "unmuted" }))
         }
         Action::WidgetVisibility { overlay_id, widget_id, visible } => widget_change(app, overlay_id, widget_id, |w| {

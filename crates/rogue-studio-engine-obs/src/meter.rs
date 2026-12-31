@@ -7,8 +7,13 @@ use std::time::{Duration, Instant};
 
 use crate::ffi::{self, Api, Ptr};
 
+/// Sound comes in small pieces, more often than the meters are read. The
+/// highest peak stays this long, so none is missed and the number is steady.
+const HOLD: Duration = Duration::from_millis(90);
+
 struct Levels {
     peak: [f32; ffi::MAX_AUDIO_CHANNELS],
+    peak_at: [Option<Instant>; ffi::MAX_AUDIO_CHANNELS],
     magnitude: [f32; ffi::MAX_AUDIO_CHANNELS],
     at: Option<Instant>,
 }
@@ -27,9 +32,15 @@ unsafe extern "C" fn on_levels(param: *mut c_void, magnitude: *const f32, peak: 
     unsafe {
         let shared = &*(param as *const Mutex<Levels>);
         if let Ok(mut l) = shared.try_lock() {
-            l.peak.copy_from_slice(std::slice::from_raw_parts(peak, ffi::MAX_AUDIO_CHANNELS));
+            let now = Instant::now();
+            for (n, &new) in std::slice::from_raw_parts(peak, ffi::MAX_AUDIO_CHANNELS).iter().enumerate() {
+                if new >= l.peak[n] || l.peak_at[n].is_none_or(|t| now.duration_since(t) > HOLD) {
+                    l.peak[n] = new;
+                    l.peak_at[n] = Some(now);
+                }
+            }
             l.magnitude.copy_from_slice(std::slice::from_raw_parts(magnitude, ffi::MAX_AUDIO_CHANNELS));
-            l.at = Some(Instant::now());
+            l.at = Some(now);
         }
     }
 }
@@ -38,6 +49,7 @@ impl Meter {
     pub fn attach(api: &Api, source: Ptr) -> Option<Meter> {
         let shared = Box::new(Mutex::new(Levels {
             peak: [f32::NEG_INFINITY; ffi::MAX_AUDIO_CHANNELS],
+            peak_at: [None; ffi::MAX_AUDIO_CHANNELS],
             magnitude: [f32::NEG_INFINITY; ffi::MAX_AUDIO_CHANNELS],
             at: None,
         }));

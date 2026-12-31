@@ -3,12 +3,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { Button, Field, Notice, Segmented, Select, TextArea, TextInput, Toggle } from "../../components/ui";
 import { toBackendError } from "../../lib/backend";
-import type { Action, ActivityKind, Compare, IntegrationCatalog, IntegrationId, SoundOutput, Condition, Overlay, PluginField, PluginInfo, Role, Scene, ToggleOp, Trigger, VoiceOverview, WebhookInfo, Workflow, WorkflowInput } from "../../lib/types";
+import type { Action, ActivityKind, Compare, IntegrationCatalog, IntegrationId, SoundOutput, Condition, Overlay, PluginField, PluginInfo, Role, Scene, SceneItem, ToggleOp, Trigger, VoiceOverview, WebhookInfo, Workflow, WorkflowInput } from "../../lib/types";
 import { ACTIVITY_LABELS, ALL_ACTIVITIES } from "../overlays/widgets";
 import { ACTIONS, CONDITIONS, PLACEHOLDER_HELP, PLATFORMS, TRIGGERS, defaultAction, defaultCondition, defaultTrigger } from "./model";
 
 export interface Refs {
   scenes: Scene[];
+  /** Sound that plays in every scene. */
+  mixer: SceneItem[];
   overlays: Overlay[];
   plugins: PluginInfo[];
 }
@@ -94,12 +96,12 @@ function SceneSelect({ id, label, value, onChange, scenes, any }: { id: string; 
   );
 }
 
-function ItemSelect({ value, onChange, scene, audioOnly }: { value: string; onChange: (v: string) => void; scene: Scene | undefined; audioOnly?: boolean }) {
+function ItemSelect({ value, onChange, scene, audioOnly, mixer = [] }: { value: string; onChange: (v: string) => void; scene: Scene | undefined; audioOnly?: boolean; mixer?: SceneItem[] }) {
   const id = fid("item");
   const items = (scene?.items ?? []).filter((i) => !audioOnly || ["microphone", "desktopAudio", "applicationAudio", "mediaFile"].includes(i.source.kind));
   return (
-    <Field label="Source" htmlFor={id} hint={scene && items.length === 0 ? (audioOnly ? "This scene has no sources with sound." : "This scene has no sources.") : undefined}>
-      <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} options={[{ value: "", label: "Choose a source…" }, ...[...items].reverse().map((i) => ({ value: i.id, label: i.name }))]} />
+    <Field label="Source" htmlFor={id} hint={scene && items.length + mixer.length === 0 ? (audioOnly ? "This scene has no sources with sound." : "This scene has no sources.") : undefined}>
+      <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} options={[{ value: "", label: "Choose a source…" }, ...mixer.map((i) => ({ value: i.id, label: `${i.name} (every scene)` })), ...[...items].reverse().map((i) => ({ value: i.id, label: i.name }))]} />
     </Field>
   );
 }
@@ -401,7 +403,7 @@ function ActionFields({ a, set, refs }: { a: Action; set: (a: Action) => void; r
         <>
           <div className="grid grid-cols-2 gap-2">
             <SceneSelect id={x} label="Scene" value={a.sceneId} scenes={refs.scenes} onChange={(sceneId) => set({ ...a, sceneId, itemId: "" })} />
-            <ItemSelect value={a.itemId} scene={scene} audioOnly={mute} onChange={(itemId) => set({ ...a, itemId })} />
+            <ItemSelect value={a.itemId} scene={scene} audioOnly={mute} mixer={mute ? refs.mixer : []} onChange={(itemId) => set({ ...a, itemId })} />
           </div>
           {a.type === "sourceMute" ? (
             <Segmented label="Mute" value={a.muted} onChange={(muted) => set({ ...a, muted })} options={TOGGLES("Mute", "Unmute")} />

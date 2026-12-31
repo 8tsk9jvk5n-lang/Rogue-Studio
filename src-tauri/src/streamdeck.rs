@@ -15,6 +15,7 @@ use rogue_studio_core::automation::{self as auto, Action, EventKind, SetOp, Togg
 use rogue_studio_core::error::ErrorPayload;
 use rogue_studio_core::integrations::{self as core, ControlClient};
 use rogue_studio_core::media::RecordingState;
+use rogue_studio_core::mixer;
 use rogue_studio_core::scenes::{self, ItemPatch};
 use rogue_studio_core::{CoreError, now_millis};
 use serde::{Deserialize, Serialize};
@@ -93,10 +94,11 @@ fn changed(app: &AppHandle) {
 
 /// Sources that make sound, once each: the same microphone in five scenes is
 /// one key. `ids` are its places in the scenes.
-fn sound_sources(c: &scenes::Collection, active: &str) -> Vec<(String, Vec<String>, String, bool)> {
+fn sound_sources(c: &scenes::Collection, mixer: &[scenes::SceneItem], active: &str) -> Vec<(String, Vec<String>, String, bool)> {
     let mut out: Vec<(String, Vec<String>, String, bool)> = Vec::new();
     let order = c.scenes.iter().filter(|s| s.id == active).chain(c.scenes.iter().filter(|s| s.id != active));
-    for i in order.flat_map(|s| s.items.iter()).filter(|i| i.source.has_audio()) {
+    // The mixer comes first: a source that's in both plays from there.
+    for i in mixer.iter().chain(order.flat_map(|s| s.items.iter())).filter(|i| i.source.has_audio()) {
         let k = serde_json::to_string(&i.source).unwrap_or_default();
         match out.iter_mut().find(|(key, ..)| *key == k) {
             Some((_, ids, ..)) => ids.push(i.id.clone()),
@@ -148,7 +150,7 @@ fn snapshot(app: &AppHandle, seen: &mut Seen) -> Option<Value> {
         let mut vars: Vec<(String, String)> = state.with_db(|db| auto::vars(db.conn())).unwrap_or_default().into_iter().collect();
         vars.sort();
         let workflows: Vec<Value> = state.with_db(|db| auto::list(db.conn())).unwrap_or_default().iter().map(|w| json!({ "id": w.id, "name": w.name })).collect();
-        let sources: Vec<Value> = sound_sources(&s.collection, &s.active_scene_id).into_iter().map(|(_, ids, name, muted)| json!({ "ids": ids, "name": name, "muted": muted })).collect();
+        let sources: Vec<Value> = sound_sources(&s.collection, &s.mixer, &s.active_scene_id).into_iter().map(|(_, ids, name, muted)| json!({ "ids": ids, "name": name, "muted": muted })).collect();
         let saved = json!({
             "type": "state",
             "scene": s.active_scene_id,
@@ -245,13 +247,17 @@ async fn perform(app: &AppHandle, d: Do) -> Result<(), String> {
 fn mute(app: &AppHandle, ids: &[String], muted: Toggle) -> Result<(), String> {
     let state = app.state::<AppState>();
     let s = crate::commands::scenes_state_with(&state, false, false).map_err(|e| e.message)?;
-    let (_, ids, _, now) = sound_sources(&s.collection, &s.active_scene_id).into_iter().find(|(_, have, ..)| have.iter().any(|h| ids.contains(h))).ok_or("That source no longer exists.")?;
+    let (_, ids, _, now) = sound_sources(&s.collection, &s.mixer, &s.active_scene_id).into_iter().find(|(_, have, ..)| have.iter().any(|h| ids.contains(h))).ok_or("That source no longer exists.")?;
     let m = muted.apply(now);
     for id in ids {
         state
             .with_db(|db| {
+                let muted = |audio| ItemPatch { audio: Some(rogue_studio_core::media::AudioProps { muted: m, ..audio }), ..Default::default() };
+                if let Some(channel) = mixer::get(db.conn(), &id)? {
+                    return mixer::update(db.conn(), &id, &muted(channel.audio)).map(|_| ());
+                }
                 let (_, item) = scenes::get_item(db.conn(), &id)?;
-                scenes::update_item(db.conn(), &id, ItemPatch { audio: Some(rogue_studio_core::media::AudioProps { muted: m, ..item.audio }), ..Default::default() })
+                scenes::update_item(db.conn(), &id, muted(item.audio)).map(|_| ())
             })
             .map_err(|e| e.message)?;
     }

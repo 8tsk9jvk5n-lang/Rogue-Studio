@@ -13,7 +13,29 @@ permissions:
   contents: write
 
 jobs:
+  # Publishing a draft makes its tag, which starts this workflow again. The
+  # installers are there already then, and another draft would only confuse.
+  check:
+    name: Is it published already?
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          build=true
+          if [ -n "$TAG" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .draft 2>/dev/null)" = "false" ]; then
+            build=false
+            echo "$TAG is published already: nothing to build."
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:

@@ -186,10 +186,9 @@ impl Inner {
         let mut keys = Vec::new();
         let mut result = Ok(());
         if is_program {
-            self.detach_program();
             self.audio_items.clear();
         }
-        let (mut desktop_ch, mut mic_ch) = (1u32, 3u32);
+        let mut sounds: Vec<(String, Ptr)> = Vec::new();
         for (n, item) in program.items.iter().enumerate() {
             let key = source_key(&item.source, &item.filters);
             let src = match self.cache.get(&key).copied() {
@@ -214,20 +213,20 @@ impl Inner {
                 self.audio_items.push((item.id.clone(), key.clone(), item.audio.muted));
             }
             if item.source.is_audio() {
-                if is_program {
-                    let mic = matches!(item.source, SourceSpec::Microphone { .. });
-                    let (ch, limit) = if mic { (&mut mic_ch, 5) } else { (&mut desktop_ch, 2) };
-                    if item.visible && *ch <= limit && !self.audio_channels.contains(ch) {
-                        unsafe { (self.api.obs_set_output_source)(*ch, src) };
-                        self.audio_channels.push(*ch);
-                        *ch += 1;
-                    }
+                if is_program && item.visible {
+                    sounds.push((key.clone(), src));
                 }
             } else if let Err(e) = self.add_video(scene, src, &item.transform, item.visible)
                 && result.is_ok()
             {
                 result = Err(e);
             }
+        }
+        if is_program
+            && let Err(e) = self.route_audio(&sounds)
+            && result.is_ok()
+        {
+            result = Err(e);
         }
         (scene, keys, result)
     }

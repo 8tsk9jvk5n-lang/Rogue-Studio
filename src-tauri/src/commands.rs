@@ -10,6 +10,7 @@ use rogue_studio_core::media::{
     ReplayStatus, SourceSpec, StreamEncoding, StreamTarget,
 };
 use rogue_studio_core::recordings::{self, RecordingEntry};
+use rogue_studio_core::mixer;
 use rogue_studio_core::scenes::{self, Collection, CollectionSummary, ItemPatch};
 use rogue_studio_core::secrets::SecretString;
 use rogue_studio_core::profiles::{self, Profile};
@@ -204,6 +205,8 @@ pub struct ScenesState {
     pub collections: Vec<CollectionSummary>,
     pub collection: Collection,
     pub active_scene_id: String,
+    /// Sound that plays in every scene, see `rogue_studio_core::mixer`.
+    pub mixer: Vec<scenes::SceneItem>,
     /// Studio mode's off-air scene, when Studio mode is on.
     pub studio_scene_id: Option<String>,
     /// Set when the engine could not build part of the active scene.
@@ -230,6 +233,7 @@ pub(crate) fn scenes_state_with(state: &AppState, push: bool, animate: bool) -> 
             collections: scenes::list_collections(db.conn())?,
             collection: scenes::load_collection(db.conn(), &cid)?,
             active_scene_id: sid,
+            mixer: mixer::list(db.conn())?,
             studio_scene_id: studio_scene_id.clone(),
             engine_warning: engine_warning.clone(),
         })
@@ -309,14 +313,28 @@ pub async fn add_scene_item(
     scenes_state(&state, is_active_scene(&state, &scene_id))
 }
 
+/// Puts sound in the mixer for every scene. It isn't a source of one.
+#[tauri::command]
+pub async fn add_mixer_channels(state: State<'_, AppState>, channels: Vec<mixer::NewChannel>) -> CmdResult<ScenesState> {
+    state.with_db(|db| mixer::add(db.conn_mut(), &channels))?;
+    scenes_state(&state, true)
+}
+
 #[tauri::command]
 pub async fn update_scene_item(state: State<'_, AppState>, id: String, patch: ItemPatch) -> CmdResult<ScenesState> {
+    // A channel of the mixer changes like a source.
+    if state.with_db(|db| mixer::update(db.conn(), &id, &patch))? {
+        return scenes_state(&state, true);
+    }
     let scene = state.with_db(|db| scenes::update_item(db.conn(), &id, patch))?;
     scenes_state(&state, is_active_scene(&state, &scene))
 }
 
 #[tauri::command]
 pub async fn remove_scene_item(state: State<'_, AppState>, id: String) -> CmdResult<ScenesState> {
+    if state.with_db(|db| mixer::remove(db.conn(), &id))? {
+        return scenes_state(&state, true);
+    }
     let scene = state.with_db(|db| scenes::remove_item(db.conn(), &id))?;
     scenes_state(&state, is_active_scene(&state, &scene))
 }

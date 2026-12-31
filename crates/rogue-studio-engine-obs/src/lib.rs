@@ -272,7 +272,8 @@ struct Inner {
     /// Program audio layers: (item id, source key, muted), for level reporting.
     audio_items: Vec<(String, String, bool)>,
     speakers: usize,
-    audio_channels: Vec<u32>,
+    /// Output channels with sound: (channel, source key).
+    audio_channels: Vec<(u32, String)>,
     canvas: (u32, u32),
     output: (u32, u32),
     preview: Option<preview::Preview>,
@@ -288,6 +289,8 @@ struct Inner {
 /// Output channels for sounds, clear of the transition (0) and the program's
 /// audio (1–6). As many sounds as channels can overlap.
 const SOUND_CHANNELS: std::ops::Range<u32> = 40..48;
+/// Output channels for microphones, outputs and programs; libobs mixes them all.
+const AUDIO_CHANNELS: std::ops::Range<u32> = 1..40;
 
 // SAFETY: libobs objects are reference-counted and its API is thread-safe;
 // all access goes through the Mutex in ObsEngine.
@@ -694,7 +697,7 @@ impl Inner {
     /// Removes audio routing; sources stay cached.
     fn detach_program(&mut self) {
         unsafe {
-            for ch in self.audio_channels.drain(..) {
+            for (ch, _) in self.audio_channels.drain(..) {
                 (self.api.obs_set_output_source)(ch, std::ptr::null_mut());
             }
         }
@@ -758,6 +761,30 @@ impl Inner {
             unsafe { (self.api.obs_source_release)(src) };
         }
         self.audio_items.clear();
+    }
+
+    /// Routes these sources to the output. One that's playing already goes on
+    /// without a gap, also when the scene changes.
+    fn route_audio(&mut self, wanted: &[(String, Ptr)]) -> CoreResult<()> {
+        let api = &self.api;
+        self.audio_channels.retain(|(ch, key)| {
+            let stays = wanted.iter().any(|(k, _)| k == key);
+            if !stays {
+                unsafe { (api.obs_set_output_source)(*ch, std::ptr::null_mut()) };
+            }
+            stays
+        });
+        for (key, src) in wanted {
+            if self.audio_channels.iter().any(|(_, k)| k == key) {
+                continue;
+            }
+            let Some(ch) = AUDIO_CHANNELS.clone().find(|c| !self.audio_channels.iter().any(|(used, _)| used == c)) else {
+                return Err(CoreError::Engine(format!("This scene has more than {} sounds at once; the last ones stay silent.", AUDIO_CHANNELS.len())));
+            };
+            unsafe { (self.api.obs_set_output_source)(ch, *src) };
+            self.audio_channels.push((ch, key.clone()));
+        }
+        Ok(())
     }
 
     fn apply_audio(&mut self, key: &str, src: Ptr, props: &rogue_studio_core::media::AudioProps) {
