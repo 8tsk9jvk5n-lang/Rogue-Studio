@@ -41,7 +41,7 @@ function VoiceIndicator() {
 
 export function TopBar() {
   const { backend, settings, state, activeProfile, engine, setActiveProfile, updateSettings, navigate } = useReadyApp();
-  const { live, running, onAir, enabledCount, problem: liveProblem, blocked: goLiveBlocked, noPlace, onAirMs } = useGoLive();
+  const { live, running, lost, onAir, enabledCount, problem: liveProblem, blocked: goLiveBlocked, noPlace, onAirMs } = useGoLive();
   const [confirmEnd, setConfirmEnd] = useState(false);
   const v = activeProfile?.settings.video;
   const rec = useRecording();
@@ -136,13 +136,13 @@ export function TopBar() {
               type="button"
               onClick={() => setConfirmEnd(true)}
               aria-label="End stream"
-              title={running.map((d) => `${d.name}: ${d.stats.state}`).join("\n")}
+              title={[...running, ...lost].map((d) => `${d.name}: ${d.stats.state}`).join("\n")}
               className="inline-flex h-8 items-center gap-1.5 rounded-md bg-danger px-3 font-mono text-xs font-semibold text-white tabular-nums hover:bg-danger/85"
             >
               <Radio className="size-3.5" aria-hidden />
               LIVE {formatDuration(onAirMs)}
               <span className="font-sans font-normal opacity-80">
-                · {running.filter((d) => d.stats.state === "live").length}/{running.length}
+                · {running.filter((d) => d.stats.state === "live").length}/{running.length + lost.length}
               </span>
             </button>
           ) : noPlace ? (

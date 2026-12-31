@@ -15,11 +15,11 @@ export function UpdatesPanel() {
   const [progress, setProgress] = useState<{ received: number; total: number | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
-  const [site, setSite] = useState<string | null>(null);
+  const [published, setPublished] = useState(false);
 
   useEffect(() => {
     backend.updateStatus().then(setStatus, (e) => setError(toBackendError(e).message));
-    backend.about().then((a) => setSite(a.sourceUrl), () => {});
+    backend.about().then((a) => setPublished(!!a.sourceUrl), () => {});
     const offA = backend.onUpdateAvailable(() => backend.updateStatus().then(setStatus, () => {}));
     const offP = backend.onUpdateProgress(setProgress);
     return () => {
@@ -66,8 +66,8 @@ export function UpdatesPanel() {
         {!status.configured ? (
           <Notice tone="info" title="This version doesn't update itself">
             <p>Download the newest version and install it over this one. Your settings stay.</p>
-            {site && (
-              <Button className="mt-2" size="sm" icon={<ExternalLink className="size-3.5" />} onClick={() => backend.openExternal(`${site}/releases/latest`).catch((e) => setError(toBackendError(e).message))}>
+            {published && (
+              <Button className="mt-2" size="sm" icon={<ExternalLink className="size-3.5" />} onClick={() => backend.openDownloadPage().catch((e) => setError(toBackendError(e).message))}>
                 Open the download page
               </Button>
             )}

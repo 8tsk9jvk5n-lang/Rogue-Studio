@@ -209,7 +209,7 @@ export function AutomationPage() {
           </Button>
         }
       />
-      <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)_minmax(0,360px)]">
+      <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_minmax(0,360px)]">
         <nav aria-label="Workflows" className="space-y-1">
           {data.workflows.length === 0 && (
             <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-line-strong p-6 text-center">
@@ -249,7 +249,7 @@ export function AutomationPage() {
             <p className="text-sm text-muted">Create a workflow to get started. Templates cover common ideas.</p>
           )}
         </div>
-        <aside className="min-w-0 space-y-4">
+        <aside className="min-w-0 space-y-4 lg:col-start-2 xl:col-start-auto">
           <VoicePanel workflows={data.workflows} />
           <RunLogSection data={data} setData={setData} runs={current ? data.runs.filter((r) => r.workflowId === current.id) : data.runs} />
           <Variables data={data} setData={setData} />

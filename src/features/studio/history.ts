@@ -60,6 +60,13 @@ export function travel(h: History, now: SceneItem[], way: "undo" | "redo"): { it
     : { items: step.after, history: { undo: [...h.undo, closed], redo: h.redo.slice(0, -1) } };
 }
 
+/** "Microphone" → "Microphone 2", whatever is free. */
+export function freeName(name: string, taken: string[]): string {
+  let n = 1;
+  while (taken.includes(n === 1 ? name : `${name} ${n}`)) n++;
+  return n === 1 ? name : `${name} ${n}`;
+}
+
 /** "Logo" → "Logo copy" → "Logo copy 2", whatever is free. */
 export function copyName(name: string, taken: string[]): string {
   if (!taken.includes(name)) return name;

@@ -142,7 +142,6 @@ export function DestinationDialog({ open, editing, onClose }: { open: boolean; e
           </div>
         </Field>
         <p className="text-xs text-muted">The key is saved in your system's secure credential store, never in Rogue Studio's files or logs.</p>
-        {info && info.id !== "custom" && <p className="text-xs text-faint">Sign in with {info.name}: not available yet. {info.signIn}</p>}
         <Field label="Video bitrate (kbps)" htmlFor="dest-bitrate" hint={overMax ? `${info?.name} recommends at most ${info?.suggestedMaxKbps?.toLocaleString()} kbps.` : "Destinations with the same bitrate share one encoder."}>
           <TextInput id="dest-bitrate" type="number" min={300} max={51000} step={100} value={form.videoBitrateKbps} onChange={(e) => set("videoBitrateKbps", Number(e.target.value))} />
         </Field>

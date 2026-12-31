@@ -12,7 +12,10 @@ export function useGoLive() {
   const running = live.status?.destinations.filter((d) => isRunning(d.stats.state)) ?? [];
   const onAir = running.length > 0;
   const enabledCount = live.destinations?.filter((d) => d.enabled).length ?? 0;
-  const problem = live.error ?? (live.failures.length ? live.failures.map(([n, e]) => `${n}: ${e}`).join(" · ") : null);
+  // One place fell away while the others go on: you'd never see that in Studio.
+  const lost = onAir ? (live.status?.destinations.filter((d) => d.stats.state === "stopped" && d.stats.error) ?? []) : [];
+  const lostText = lost.map((d) => `${d.name}: ${d.stats.state === "stopped" ? d.stats.error : ""}`).join(" · ") || null;
+  const problem = live.error ?? lostText ?? (live.failures.length ? live.failures.map(([n, e]) => `${n}: ${e}`).join(" · ") : null);
   const blocked =
     engine.state !== "ready"
       ? "Going live needs the media engine."
@@ -31,7 +34,7 @@ export function useGoLive() {
   const started = live.status?.sessionStartedAt;
   // Nothing to stream to yet: the buttons bring you there.
   const noPlace = !onAir && engine.state === "ready" && live.destinations !== null && enabledCount === 0;
-  return { live, running, onAir, enabledCount, problem, blocked, noPlace, onAirMs: started ? Math.max(0, now - started) : 0 };
+  return { live, running, lost, onAir, enabledCount, problem, blocked, noPlace, onAirMs: started ? Math.max(0, now - started) : 0 };
 }
 
 export function EndStreamDialog({ open, onClose }: { open: boolean; onClose: () => void }) {

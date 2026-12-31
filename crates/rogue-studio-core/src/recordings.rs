@@ -125,6 +125,19 @@ pub fn start(conn: &Connection, kind: &str, path: &Path, container: RecordingCon
     Ok(id)
 }
 
+/// A saved replay: `length_ms` long, and complete at once.
+pub fn add_replay(conn: &Connection, path: &Path, width: u32, height: u32, fps: &str, length_ms: i64) -> CoreResult<()> {
+    let id = start(conn, "replay", path, RecordingContainer::Mkv, width, height, fps)?;
+    conn.execute("UPDATE recordings SET started_at = started_at - ?1 WHERE id = ?2", params![length_ms.max(0), id])?;
+    finish(conn, &id, None)
+}
+
+/// Where a recording in the history is.
+pub fn path_of(conn: &Connection, id: &str) -> CoreResult<std::path::PathBuf> {
+    let path: Option<String> = conn.query_row("SELECT path FROM recordings WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+    path.map(Into::into).ok_or_else(|| CoreError::NotFound("Recording".into()))
+}
+
 /// Marks a recording finished, storing its final size.
 pub fn finish(conn: &Connection, id: &str, error: Option<&str>) -> CoreResult<()> {
     let path: Option<String> = conn.query_row("SELECT path FROM recordings WHERE id = ?1", [id], |r| r.get(0)).optional()?;
@@ -200,6 +213,17 @@ mod tests {
         assert_eq!(file_stem("Stream %Y-%m-%d %H-%M-%S", t), "Stream 2026-12-19 21-05-09");
         assert_eq!(file_stem("%H:%M", t), "21-05", "colons replaced");
         assert!(file_stem("bad %Q", t).starts_with("Rogue Studio 2026"), "invalid pattern falls back");
+    }
+
+    #[test]
+    fn a_replay_has_its_real_length_and_can_be_found() {
+        let db = Database::open_in_memory().unwrap();
+        add_replay(db.conn(), Path::new("/v/r.mkv"), 1920, 1080, "60", 12_000).unwrap();
+        let r = list(db.conn(), 10).unwrap().remove(0);
+        let length = r.ended_at.unwrap() - r.started_at;
+        assert!((12_000..12_500).contains(&length), "{length}");
+        assert_eq!(path_of(db.conn(), &r.id).unwrap(), Path::new("/v/r.mkv"));
+        assert_eq!(path_of(db.conn(), "nope").unwrap_err().code(), "not_found");
     }
 
     #[test]

@@ -24,6 +24,9 @@ pub(crate) struct Stream {
     started: Instant,
     ever_live: bool,
     last_sample: Option<(Instant, u64)>,
+    /// Shown until the next sample; asking twice in a row doesn't blank it.
+    bitrate: Option<f64>,
+    sent: Totals,
 }
 
 pub(crate) struct SharedEncoder {
@@ -52,6 +55,27 @@ impl Outputs {
 
     pub(crate) fn any_active(&self, api: &crate::ffi::Api) -> bool {
         self.streams.values().any(|s| unsafe { (api.obs_output_active)(s.output) || (api.obs_output_reconnecting)(s.output) })
+    }
+}
+
+/// Bytes, frames and dropped frames of a whole stream: libobs starts counting
+/// again after every reconnect.
+#[derive(Default)]
+struct Totals {
+    before: [u64; 3],
+    last: [u64; 3],
+}
+
+impl Totals {
+    fn add(&mut self, now: [u64; 3]) -> (u64, u64, u64) {
+        for (n, value) in now.into_iter().enumerate() {
+            if value < self.last[n] {
+                self.before[n] += self.last[n];
+            }
+            self.last[n] = value;
+        }
+        let sum = |n: usize| self.before[n] + self.last[n];
+        (sum(0), sum(1), sum(2))
     }
 }
 
@@ -230,6 +254,8 @@ impl Inner {
                     started: Instant::now(),
                     ever_live: false,
                     last_sample: None,
+                    bitrate: None,
+                    sent: Totals::default(),
                 },
             );
         }
@@ -266,10 +292,14 @@ impl Inner {
             )
         };
         let now = Instant::now();
-        let bitrate = s.last_sample.and_then(|(t, b)| {
+        let (bytes, frames, dropped) = s.sent.add([bytes, frames, dropped]);
+        if let Some((t, b)) = s.last_sample {
             let ms = now.duration_since(t).as_millis() as f64;
-            (ms >= 250.0).then(|| (bytes.saturating_sub(b) as f64 * 8.0) / ms)
-        });
+            if ms >= 250.0 {
+                s.bitrate = Some((bytes.saturating_sub(b) as f64 * 8.0) / ms);
+            }
+        }
+        let bitrate = s.bitrate;
         if s.last_sample.is_none_or(|(t, _)| now.duration_since(t) >= Duration::from_millis(250)) {
             s.last_sample = Some((now, bytes));
         }
@@ -310,5 +340,20 @@ impl Inner {
             self.release_output(id);
         }
         stats
+    }
+}
+
+#[cfg(test)]
+mod totals_tests {
+    use super::Totals;
+
+    #[test]
+    fn a_reconnect_keeps_what_was_sent_before() {
+        let mut t = Totals::default();
+        assert_eq!(t.add([100, 10, 0]), (100, 10, 0));
+        assert_eq!(t.add([500, 50, 2]), (500, 50, 2));
+        // Reconnected: some counters start again, others may not.
+        assert_eq!(t.add([0, 50, 0]), (500, 50, 2));
+        assert_eq!(t.add([300, 60, 1]), (800, 60, 3));
     }
 }

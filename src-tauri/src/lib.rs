@@ -4,6 +4,7 @@ mod about;
 mod automation;
 mod backups;
 mod bot;
+mod closing;
 mod commands;
 mod crash;
 mod integrations;
@@ -32,6 +33,21 @@ use crate::state::{AppPaths, AppState};
 pub const DATABASE_FILE: &str = "rogue-studio.db";
 /// Global hotkey that saves the replay buffer.
 pub const SAVE_REPLAY_SHORTCUT: &str = "CommandOrControl+Alt+R";
+
+/// Lets the engine go and waits until it has: work that still runs may hold it
+/// for a moment, and ending the process in the middle of a picture crashes.
+fn shut_down(engine: Arc<dyn rogue_studio_core::media::MediaEngine>) {
+    let left = Arc::downgrade(&engine);
+    drop(engine);
+    let since = std::time::Instant::now();
+    while left.strong_count() > 0 {
+        if since.elapsed() > std::time::Duration::from_secs(3) {
+            tracing::warn!("the media engine was still in use at exit");
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
 
 /// `ROGUE_STUDIO_DATA_DIR` keeps all of Rogue Studio's data in another
 /// folder (end-to-end tests, a portable copy). Keychain secrets still go to
@@ -112,7 +128,10 @@ pub fn run() {
                 responder.respond(r.unwrap_or_default());
             });
         })
-        .on_window_event(power::on_window_event)
+        .on_window_event(|window, event| {
+            power::on_window_event(window, event);
+            closing::on_window_event(window, event);
+        })
         .setup(|app| {
             let resolver = app.path();
             let data_dir = data_dir(app.handle())?;
@@ -229,6 +248,8 @@ pub fn run() {
             commands::remove_scene_item,
             commands::reorder_scene_items,
             commands::arrange_scene_items,
+            commands::open_recording,
+            about::open_download_page,
             commands::profile_waits,
             commands::restore_scene_items,
             commands::update_layer_folder,
@@ -397,7 +418,7 @@ pub fn run() {
                     commands::log_replays(&state, &engine.replay_status());
                     let _ = engine.stop_replay_buffer();
                     let _ = engine.stop_stream();
-                    drop(engine);
+                    shut_down(engine);
                 }
                 tracing::info!("Rogue Studio exiting");
                 crash::end_session();

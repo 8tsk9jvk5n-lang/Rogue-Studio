@@ -105,6 +105,10 @@ describe("going live", () => {
     expect(backup.queryByText("Shared encoder")).not.toBeInTheDocument();
     expect(within(screen.getByRole("listitem", { name: "YouTube" })).getByRole("button", { name: "Add to stream" })).toBeEnabled();
 
+    // The top bar says so too, on every page.
+    expect(screen.getByRole("button", { name: "End stream" })).toHaveTextContent("2/3");
+    expect(screen.getByRole("alert")).toHaveTextContent(/Backup: Could not connect/);
+
     // Stop one; the other keeps going.
     await user.click(within(screen.getByRole("listitem", { name: "Kick" })).getByRole("button", { name: "Stop this one" }));
     await waitFor(() => expect(db.live.has("d2")).toBe(false));
@@ -142,7 +146,7 @@ describe("analytics", () => {
     expect(list.getByText("6,000 kbps")).toBeInTheDocument(); // 45 MB over 60 s
     expect(list.getByText("36 (2.0%)")).toBeInTheDocument();
     expect(list.getByText(/rejected the stream/)).toBeInTheDocument();
-    expect(screen.getByText(/Platform sign-in is not available yet/)).toBeInTheDocument();
+    expect(screen.getByText(/For viewers and followers, look at the dashboard/)).toBeInTheDocument();
     await r.user.click(list.getByRole("button", { name: "Delete this entry" }));
     await waitFor(() => expect(r.db.sessions).toHaveLength(0));
   });

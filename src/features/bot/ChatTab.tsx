@@ -142,7 +142,7 @@ export function ChatTab({ data, setData }: TabProps) {
             Try
           </Button>
         </form>
-        <p className="mt-1 text-xs text-faint">Tried messages run through every rule but are never sent to any platform.</p>
+        <p className="mt-1 text-xs text-faint">Try runs your commands and moderation. Plugins and automations only react to real chat, and nothing is sent to any platform.</p>
       </Card>
     </div>
   );

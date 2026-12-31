@@ -19,11 +19,13 @@ function groupByFolder(scenes: Scene[]) {
 }
 
 /** The scenes. One click shows a scene (in Studio mode: prepares it). */
-export function SceneDock({ scenes, editingId, liveId, onOpen, onAdd, onMove, onRename, onDuplicate, onRemove, onMenu }: {
+export function SceneDock({ scenes, editingId, liveId, sending, onOpen, onAdd, onMove, onRename, onDuplicate, onRemove, onMenu }: {
   scenes: Scene[];
   editingId: string;
   /** Marked as on air; only in Studio mode, where you can work on another one. */
   liveId: string | null;
+  /** Something is streamed or recorded right now. */
+  sending: boolean;
   onOpen: (id: string) => void;
   onAdd: () => void;
   /** Moves the open scene. */
@@ -80,7 +82,7 @@ export function SceneDock({ scenes, editingId, liveId, onOpen, onAdd, onMove, on
                   className={cx("flex h-8 w-full items-center gap-1 rounded-md px-2.5 text-left text-sm", isOpen ? "bg-accent-soft text-fg outline outline-1 -outline-offset-1 outline-accent" : "text-muted hover:bg-panel-2 hover:text-fg")}
                 >
                   <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                  {s.id === liveId && <span className="rounded bg-danger/15 px-1 text-[10px] font-medium text-danger" aria-label="On air">LIVE</span>}
+                  {s.id === liveId && <span className={cx("rounded px-1 text-[10px] font-medium", sending ? "bg-danger/15 text-danger" : "bg-panel-3 text-muted")} aria-label="On air" title="What viewers and recordings get">{sending ? "LIVE" : "ON"}</span>}
                 </button>
               </li>
             );

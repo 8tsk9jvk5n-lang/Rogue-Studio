@@ -37,7 +37,7 @@ import { Dock, IconButton } from "./Dock";
 import { fileName, fileTitle } from "./FileField";
 import { sourceForFile } from "./files";
 import { centred, originalSize } from "./geometry";
-import { copyName, itemsOf, NO_HISTORY, record, travel, type History } from "./history";
+import { copyName, freeName, itemsOf, NO_HISTORY, record, travel, type History } from "./history";
 import { LayerFrame } from "./LayerFrame";
 import { LayerList } from "./LayerList";
 import { bottomFirst, drop, freeFolderName, intoNewFolder, renameFolder, sameOrder, step, topFirst, type Picked } from "./layers";
@@ -48,7 +48,7 @@ import { KIND_META } from "./sourceKinds";
 import { PropertiesPanel } from "./SourceProperties";
 import { TransitionDock } from "./TransitionDock";
 import { useSceneLayout } from "./useSceneLayout";
-import { useShortcuts } from "./useShortcuts";
+import { useShortcuts } from "../../lib/useShortcuts";
 
 type NameDialog =
   | { kind: "rename"; sceneId: string; value: string; folder: string }
@@ -58,6 +58,9 @@ type NameDialog =
 
 /** Shortest time between two places sent while dragging: the preview shows about 10 pictures a second. */
 const PLACE_MS = 80;
+/** Named after their file. */
+const WITH_FILE = new Set(["image", "mediaFile"]);
+const DEVICES = new Set(["microphone", "desktopAudio"]);
 /** A new picture needs a moment before its size is known. */
 const SIZE_TRIES = 15;
 const SIZE_MS = 100;
@@ -137,7 +140,12 @@ export function SceneEditor() {
     async (spec: SourceSpec, name?: string) => {
       if (!editing) return;
       setRemoved(null);
-      const next = await backend.addSceneItem(editing, spec, name);
+      setNotice(null);
+      const there = itemsOf(now.current, editing) ?? [];
+      const label = KIND_META[spec.kind].label;
+      const next = await backend.addSceneItem(editing, spec, name ?? (WITH_FILE.has(spec.kind) ? undefined : freeName(label, there.map((i) => i.name))));
+      if (DEVICES.has(spec.kind) && there.some((i) => JSON.stringify(i.source) === JSON.stringify(spec)))
+        setNotice(`${label} was in this scene already, so you now hear it twice as loud. Remove one of them.`);
       commit(next);
       const added = itemsOf(next, editing)?.at(-1);
       if (!added) return;
@@ -488,6 +496,7 @@ export function SceneEditor() {
           scenes={scenes}
           editingId={editingId}
           liveId={studio ? st.activeSceneId : null}
+          sending={onAir || recording}
           onOpen={(id) => void run(() => (studio ? backend.setStudioScene(id) : backend.setActiveScene(id)))}
           onAdd={() => void addScene()}
           onMove={moveScene}
@@ -534,7 +543,7 @@ export function SceneEditor() {
             />
           )}
         </Dock>
-        <MixerDock items={live?.items ?? []} onChange={(id, audio) => void run(() => backend.updateSceneItem(id, { audio }))} />
+        <MixerDock items={live?.items ?? []} onChange={(id, audio) => void run(() => backend.updateSceneItem(id, { audio }))} onAdd={live?.id === editing ? (kind) => void add({ kind, deviceId: null }).catch((e) => setError(toBackendError(e).message)) : undefined} />
         <TransitionDock />
         <ControlsDock studio={studio} onStudio={(on) => void run(() => backend.setStudioMode(on))} />
       </div>

@@ -429,6 +429,8 @@ fn render_loop(app: AppHandle) {
         i.entries.retain(|id, _| demand.contains(id));
         if demand.is_empty() && !hub.fonts_wanted.load(Ordering::Relaxed) {
             drop(i);
+            // Held while waiting, it would keep the engine from shutting down.
+            drop(engine);
             hub.bell.wait(Duration::from_secs(3600));
             continue;
         }
@@ -527,6 +529,7 @@ fn render_loop(app: AppHandle) {
         if pushed {
             hub.frames.send_modify(|v| *v += 1);
         }
+        drop(engine);
         hub.bell.wait(Duration::from_millis((next.saturating_sub(now_millis())).clamp(1, 3_600_000) as u64));
     }
 }

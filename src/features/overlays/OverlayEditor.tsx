@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Bell, Copy, Eye, EyeOff, Lock, LockOpen, Plus, Redo
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { Button, Dialog, Field, Notice, Select, TextInput, cx } from "../../components/ui";
+import { useShortcuts } from "../../lib/useShortcuts";
 import { toBackendError } from "../../lib/backend";
 import { HANDLES, HANDLE_POS, resizeBox, snapMove, type Box, type Guides, type Handle } from "../../lib/boxes";
 import type { ActivityKind, Overlay, OverlayRuntime, Widget, WidgetType } from "../../lib/types";
@@ -131,6 +132,14 @@ export function OverlayEditor({ initial, runtime, onSaved }: { initial: Overlay;
     return () => clearTimeout(t);
   }, [doc, backend, onSaved]);
 
+  // Leaving within that moment must not lose the last change.
+  useEffect(
+    () => () => {
+      if (dirty.current) void backend.saveOverlay(latest.current).then(onSaved, () => {});
+    },
+    [backend, onSaved],
+  );
+
   /** Applies a change. `record`: false while dragging (the drag start was recorded). */
   const change = useCallback((fn: (o: Overlay) => Overlay, record = true) => {
     setDoc((o) => {
@@ -244,29 +253,7 @@ export function OverlayEditor({ initial, runtime, onSaved }: { initial: Overlay;
   }
 
   function onKey(e: React.KeyboardEvent) {
-    const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === "z") {
-      e.preventDefault();
-      if (e.shiftKey) step(redo, undo);
-      else step(undo, redo);
-      return;
-    }
-    if (mod && e.key.toLowerCase() === "y") {
-      e.preventDefault();
-      step(redo, undo);
-      return;
-    }
     if (!sel) return;
-    if (mod && e.key.toLowerCase() === "d") {
-      e.preventDefault();
-      duplicateSelected();
-      return;
-    }
-    if (e.key === "Delete" || e.key === "Backspace") {
-      e.preventDefault();
-      removeSelected();
-      return;
-    }
     const n = e.shiftKey ? 10 : 1;
     const d: Record<string, [number, number]> = { ArrowLeft: [-n, 0], ArrowRight: [n, 0], ArrowUp: [0, -n], ArrowDown: [0, n] };
     if (d[e.key] && !sel.locked) {
@@ -274,6 +261,16 @@ export function OverlayEditor({ initial, runtime, onSaved }: { initial: Overlay;
       patchWidget(sel.id, (w) => ({ ...w, x: w.x + d[e.key][0], y: w.y + d[e.key][1] }));
     }
   }
+
+  // Also after a click on a button or in the list, not only on the canvas.
+  useShortcuts({
+    "ctrl+z": () => step(undo, redo),
+    "ctrl+shift+z": () => step(redo, undo),
+    "ctrl+y": () => step(redo, undo),
+    "ctrl+d": sel ? duplicateSelected : undefined,
+    delete: sel ? removeSelected : undefined,
+    backspace: sel ? removeSelected : undefined,
+  });
 
   const url = overlayUrl(runtime, doc.id);
   const hasCustom = doc.widgets.some((w) => w.kind.type === "custom");

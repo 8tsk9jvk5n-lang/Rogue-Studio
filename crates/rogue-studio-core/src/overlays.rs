@@ -350,7 +350,8 @@ impl WidgetKind {
                 style.validate()?;
                 check_bg(*padding)
             }
-            WidgetKind::Image { path, .. } => image_path(path, true),
+            // Empty until one is chosen; it draws nothing, and everything else still saves.
+            WidgetKind::Image { path, .. } => image_path(path),
             WidgetKind::Shape { radius, border_width, .. } => {
                 if !(0.0..=2_000.0).contains(radius) || !(0.0..=200.0).contains(border_width) {
                     return Err(CoreError::validation("Corner radius or border width is out of range."));
@@ -376,7 +377,7 @@ impl WidgetKind {
                 if templates.values().any(|t| t.chars().count() > 300) {
                     return Err(CoreError::validation("Alert text is limited to 300 characters."));
                 }
-                image_path(img, false)
+                image_path(img)
             }
             WidgetKind::RecentEvents { style, max_items, kinds, .. } => {
                 style.validate()?;
@@ -455,9 +456,9 @@ impl WidgetKind {
 
 pub const PLATFORMS: &[&str] = &["twitch", "youtube", "kick", "facebook"];
 
-fn image_path(path: &str, required: bool) -> CoreResult<()> {
+fn image_path(path: &str) -> CoreResult<()> {
     if path.is_empty() {
-        return if required { Err(CoreError::validation("Choose an image.")) } else { Ok(()) };
+        return Ok(());
     }
     let p = std::path::Path::new(path);
     if !p.is_absolute() {
@@ -818,6 +819,8 @@ mod tests {
         };
         assert!(with(WidgetKind::Text { text: "x".repeat(2001), style: TextStyle::default(), background: 0, padding: 0.0 }).is_err());
         assert!(with(WidgetKind::Text { text: "Hi".into(), style: TextStyle::sized(2.0), background: 0, padding: 0.0 }).is_err());
+        // Just added, no file chosen yet: the rest of the overlay must still save.
+        assert!(with(WidgetKind::Image { path: String::new(), fit: ImageFit::Contain }).is_ok());
         assert!(with(WidgetKind::Image { path: "relative.png".into(), fit: ImageFit::Contain }).is_err());
         let abs = if cfg!(windows) { "C:\\x\\a.exe" } else { "/x/a.exe" };
         assert!(with(WidgetKind::Image { path: abs.into(), fit: ImageFit::Contain }).is_err());

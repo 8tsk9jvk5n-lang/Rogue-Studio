@@ -3,6 +3,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
@@ -195,6 +196,32 @@ export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 }
 
 export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  return props.type === "number" ? <NumberInput {...props} /> : <PlainInput {...props} />;
+}
+
+/**
+ * What's typed stays as typed until you leave the box. Otherwise an emptied
+ * box jumps to 0 at once, and "2500" becomes "02500".
+ */
+function NumberInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <PlainInput
+      {...props}
+      value={typed ?? props.value}
+      onChange={(e) => {
+        setTyped(e.target.value);
+        props.onChange?.(e);
+      }}
+      onBlur={(e) => {
+        setTyped(null);
+        props.onBlur?.(e);
+      }}
+    />
+  );
+}
+
+function PlainInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(inputBase, sized(props.className))} />;
 }
 

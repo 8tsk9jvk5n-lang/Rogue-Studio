@@ -6,6 +6,7 @@ import { toBackendError } from "../../lib/backend";
 import type { Destination } from "../../lib/types";
 import { DestinationDialog } from "./DestinationDialog";
 import { DestinationHealth } from "./DestinationHealth";
+import { EndStreamDialog } from "./goLive";
 import { isRunning, useLive } from "./LiveContext";
 
 function host(url: string) {
@@ -18,6 +19,7 @@ export function DestinationsPage() {
   const [dialog, setDialog] = useState<{ editing: Destination | null } | null>(null);
   const [removing, setRemoving] = useState<Destination | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [ending, setEnding] = useState(false);
 
   if (!live.destinations) return <Spinner label="Loading destinations…" />;
   const list = live.destinations;
@@ -40,13 +42,14 @@ export function DestinationsPage() {
 
   return (
     <div className="space-y-5">
+      <EndStreamDialog open={ending} onClose={() => setEnding(false)} />
       <PageHeader
         title="Destinations"
         description="Where your stream goes. Every switched-on destination goes live together; each one connects, reconnects and reports its health on its own."
         actions={
           <>
             {runningIds.length > 0 ? (
-              <Button variant="danger" icon={<Square className="size-4" />} busy={live.busy} onClick={() => void live.endLive()}>
+              <Button variant="danger" icon={<Square className="size-4" />} busy={live.busy} onClick={() => setEnding(true)}>
                 End stream on all
               </Button>
             ) : (

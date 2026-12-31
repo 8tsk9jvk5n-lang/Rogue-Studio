@@ -5,7 +5,7 @@ import type { RecordingStats } from "../../lib/types";
 import { whileVisible } from "../../lib/visible";
 
 function useRecordingState() {
-  const { backend, engine } = useReadyApp();
+  const { backend, engine, activeProfile } = useReadyApp();
   const [stats, setStats] = useState<RecordingStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
@@ -18,6 +18,10 @@ function useRecordingState() {
   useEffect(() => {
     if (engine.state === "ready") backend.getRecordingStatus().then(setStats).catch(() => {});
   }, [backend, engine.state]);
+
+  // Another folder or format: what went wrong with the last one is over.
+  const settings = JSON.stringify(activeProfile?.settings.recording);
+  useEffect(() => setError(null), [settings]);
 
   useEffect(() => {
     if (!recording) return;

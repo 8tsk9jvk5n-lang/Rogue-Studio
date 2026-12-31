@@ -297,6 +297,8 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     },
     studioScene: null as string | null,
     recording: null as null | { path: string; polls: number },
+    /** What was opened outside the program. */
+    opened: [] as string[],
     /** Ids of layers whose file is gone. */
     missing: [] as string[],
     history: [] as import("../lib/types").RecordingEntry[],
@@ -634,6 +636,13 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     },
     async listRecordings() {
       return clone(db.history);
+    },
+    async openRecording(id, inFolder) {
+      if (!db.history.find((h) => h.id === id)?.fileExists) fail("validation", "The file isn't there any more. It was moved, renamed or deleted.");
+      db.opened.push(`${inFolder ? "folder" : "play"} ${id}`);
+    },
+    async openDownloadPage() {
+      db.opened.push("download page");
     },
     async removeRecording(id) {
       db.history = db.history.filter((h) => h.id !== id);

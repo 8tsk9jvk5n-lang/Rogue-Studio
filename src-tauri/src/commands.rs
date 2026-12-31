@@ -621,6 +621,18 @@ pub async fn remove_recording(state: State<'_, AppState>, id: String) -> CmdResu
     })
 }
 
+/// Plays a recording in the computer's own player, or shows it in its folder.
+#[tauri::command]
+pub async fn open_recording(app: tauri::AppHandle, state: State<'_, AppState>, id: String, in_folder: bool) -> CmdResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let path = state.with_db(|db| recordings::path_of(db.conn(), &id))?;
+    if !path.is_file() {
+        return Err(ErrorPayload::from(&CoreError::validation("The file isn't there any more. It was moved, renamed or deleted.")));
+    }
+    let done = if in_folder { app.opener().reveal_item_in_dir(&path) } else { app.opener().open_path(path.to_string_lossy(), None::<&str>) };
+    done.map_err(|e| ErrorPayload::from(&CoreError::validation(format!("Your computer couldn't open it: {e}"))))
+}
+
 // ------------------------------------------------------------ replay buffer
 
 #[tauri::command]
@@ -632,6 +644,7 @@ pub async fn start_replay_buffer(state: State<'_, AppState>) -> CmdResult<Replay
     recordings::check_destination(&dir, r.low_disk_warning_gb).map_err(|e| ErrorPayload::from(&e))?;
     let request = ReplayRequest { directory: dir, max_seconds: r.replay_seconds, max_mb: r.replay_max_mb, video_bitrate_kbps: r.video_bitrate_kbps };
     state.engine().start_replay_buffer(&request).map_err(|e| ErrorPayload::from(&e))?;
+    *state.replay_since.lock().unwrap_or_else(|p| p.into_inner()) = Some(std::time::Instant::now());
     Ok(state.engine().replay_status())
 }
 
@@ -662,14 +675,16 @@ pub fn log_replays(state: &AppState, status: &ReplayStatus) {
         return;
     }
     let profile = state.with_db(|db| profiles::active(db.conn())).ok();
+    // A buffer that just started holds less than its full length.
+    let running_ms = state.replay_since.lock().unwrap_or_else(|p| p.into_inner()).map_or(0, |t| t.elapsed().as_millis() as i64);
+    let length_ms = profile.as_ref().map_or(running_ms, |p| running_ms.min(p.settings.recording.replay_seconds as i64 * 1000));
     for path in fresh {
         let (w, h, fps) = profile
             .as_ref()
             .map(|p| (p.settings.video.output_width, p.settings.video.output_height, serde_json::to_value(p.settings.video.fps).ok().and_then(|f| f.as_str().map(str::to_string)).unwrap_or_default()))
             .unwrap_or((0, 0, String::new()));
         let _ = state.with_db(|db| {
-            let id = recordings::start(db.conn(), "replay", std::path::Path::new(&path), rogue_studio_core::settings::RecordingContainer::Mkv, w, h, &fps)?;
-            recordings::finish(db.conn(), &id, None)
+            recordings::add_replay(db.conn(), std::path::Path::new(&path), w, h, &fps, length_ms)
         });
         logged.push(path);
     }

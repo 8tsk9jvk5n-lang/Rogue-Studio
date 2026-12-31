@@ -1,4 +1,4 @@
-import { Circle, History, Save, Square, Trash2 } from "lucide-react";
+import { Circle, FolderOpen, History, Play, Save, Square, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { Badge, Button, Card, KeyValue, Notice, PageHeader } from "../../components/ui";
@@ -19,6 +19,7 @@ export function RecordingsPage() {
   const [history, setHistory] = useState<RecordingEntry[] | null>(null);
   const [replay, setReplay] = useState<ReplayStatus | null>(null);
   const [replayError, setReplayError] = useState<string | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
   const [replayBusy, setReplayBusy] = useState(false);
   const refresh = useCallback(() => {
     backend.listRecordings().then(setHistory).catch(() => setHistory([]));
@@ -61,6 +62,14 @@ export function RecordingsPage() {
       setReplayBusy(false);
     }
   }
+
+  const open = (h: RecordingEntry, inFolder: boolean) => {
+    setOpenError(null);
+    backend.openRecording(h.id, inFolder).catch((e) => {
+      setOpenError(toBackendError(e).message);
+      refresh();
+    });
+  };
 
   const r = activeProfile?.settings.recording;
   const folder = r?.directory ?? info.paths.defaultRecordingDir ?? "your Videos folder";
@@ -111,6 +120,7 @@ export function RecordingsPage() {
         </Card>
 
         <Card title={<span className="flex items-center gap-2"><History className="size-4" /> History</span>} className="xl:col-span-2">
+          {openError && <p role="alert" className="mb-2 text-sm text-danger">{openError}</p>}
           {!history ? null : history.length === 0 ? (
             <p className="text-sm text-muted">No recordings yet.</p>
           ) : (
@@ -135,6 +145,12 @@ export function RecordingsPage() {
                     {h.error && <p className="mt-1 text-xs text-warning">{h.error}</p>}
                     <p className="mt-1 break-all text-[11px] text-faint">{h.path}</p>
                   </div>
+                  {h.endedAt && h.fileExists && (
+                    <>
+                      <Button size="sm" aria-label={`Play ${fileName(h.path)}`} icon={<Play className="size-3.5" />} onClick={() => open(h, false)}>Play</Button>
+                      <Button size="sm" variant="ghost" aria-label={`Show ${fileName(h.path)} in its folder`} title="Show in folder" onClick={() => open(h, true)}><FolderOpen className="size-3.5" /></Button>
+                    </>
+                  )}
                   <Button
                     size="sm"
                     variant="ghost"

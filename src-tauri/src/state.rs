@@ -39,6 +39,8 @@ pub struct AppState {
     pub current_recording: Mutex<Option<String>>,
     /// Replay files already written to history.
     pub logged_replays: Mutex<Vec<String>>,
+    /// When the replay buffer started.
+    pub replay_since: Mutex<Option<std::time::Instant>>,
 }
 
 impl AppState {
@@ -83,6 +85,7 @@ impl AppState {
             profile_waits: std::sync::atomic::AtomicBool::new(false),
             current_recording: Mutex::new(None),
             logged_replays: Mutex::new(Vec::new()),
+            replay_since: Mutex::new(None),
         }
     }
 

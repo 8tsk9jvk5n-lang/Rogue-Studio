@@ -32,7 +32,7 @@ export function AnalyticsPage() {
     <div className="space-y-5">
       <PageHeader title="Analytics" description="Stream health measured by Rogue Studio's own outputs: what was sent, how steadily, and where it struggled." />
       <Notice tone="info" title="Platform statistics">
-        Viewer counts, followers and chat activity come from each platform's API after you sign in to it. Platform sign-in is not available yet, so this page shows only what Rogue Studio measures itself.
+        This page shows what Rogue Studio measures itself. For viewers and followers, look at the dashboard of each platform.
       </Notice>
 
       {now.length > 0 && (

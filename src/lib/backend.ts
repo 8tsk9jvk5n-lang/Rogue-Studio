@@ -120,6 +120,8 @@ export interface Backend {
   getRecordingStatus(): Promise<RecordingStats>;
   listRecordings(): Promise<RecordingEntry[]>;
   removeRecording(id: string): Promise<RecordingEntry[]>;
+  /** Plays it in the computer's own player, or shows it in its folder. */
+  openRecording(id: string, inFolder: boolean): Promise<void>;
   startReplayBuffer(): Promise<ReplayStatus>;
   stopReplayBuffer(): Promise<void>;
   saveReplay(): Promise<void>;
@@ -285,6 +287,7 @@ export interface Backend {
   /** Opens a pre-filled issue in the browser for the user to review (builds with an issues address). */
   reportCrash(id: string): Promise<void>;
   about(): Promise<AboutInfo>;
+  openDownloadPage(): Promise<void>;
   legalText(which: "licence" | "notices"): Promise<string>;
   getIntegrations(): Promise<IntegrationsOverview>;
   /** Saves options and secrets (`null` deletes a secret), then reconnects. */
@@ -397,6 +400,7 @@ export const tauriBackend: Backend = {
   stopRecording: () => call("stop_recording"),
   getRecordingStatus: () => call("get_recording_status"),
   listRecordings: () => call("list_recordings"),
+  openRecording: (id, inFolder) => call("open_recording", { id, inFolder }),
   removeRecording: (id) => call("remove_recording", { id }),
   startReplayBuffer: () => call("start_replay_buffer"),
   stopReplayBuffer: () => call("stop_replay_buffer"),
@@ -518,6 +522,7 @@ export const tauriBackend: Backend = {
   openCrashFolder: () => call("open_crash_folder"),
   reportCrash: (id) => call("report_crash", { id }),
   about: () => call("about"),
+  openDownloadPage: () => call("open_download_page"),
   legalText: (which) => call("legal_text", { which }),
   getIntegrations: () => call("get_integrations"),
   saveIntegration: (service, options, secrets) => call("save_integration", { service, options, secrets }),

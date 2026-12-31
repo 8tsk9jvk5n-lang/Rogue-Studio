@@ -1,6 +1,6 @@
 import { SlidersHorizontal, Volume2, VolumeX } from "lucide-react";
 import { useReadyApp } from "../../app/AppContext";
-import { cx } from "../../components/ui";
+import { Button, cx } from "../../components/ui";
 import type { AudioProps, SceneItem } from "../../lib/types";
 import { hasAudio, type Levels, Meter, METER_FLOOR, useLevels, useVolume, volumeText } from "../audio/meters";
 import { Dock, IconButton } from "./Dock";
@@ -43,7 +43,7 @@ function Strip({ item, levels, onChange }: { item: SceneItem; levels: Levels; on
 }
 
 /** The sound of what's live. */
-export function MixerDock({ items, onChange }: { items: SceneItem[]; onChange: (id: string, a: AudioProps) => void }) {
+export function MixerDock({ items, onChange, onAdd }: { items: SceneItem[]; onChange: (id: string, a: AudioProps) => void; /** Not while another scene than this one is open. */ onAdd?: (kind: "desktopAudio" | "microphone") => void }) {
   const { navigate } = useReadyApp();
   const sounding = items.filter(hasAudio);
   const levels = useLevels(sounding.length > 0);
@@ -57,7 +57,15 @@ export function MixerDock({ items, onChange }: { items: SceneItem[]; onChange: (
       }
     >
       {sounding.length === 0 ? (
-        <p className="p-2 text-xs text-muted">Nothing here makes sound yet. Add a microphone or desktop audio.</p>
+        <div className="space-y-2 p-2 text-xs text-muted">
+          <p>This scene has no sound: viewers would hear nothing.</p>
+          {onAdd && (
+            <div className="flex flex-wrap gap-1.5">
+              <Button size="sm" onClick={() => onAdd("desktopAudio")}>Add desktop audio</Button>
+              <Button size="sm" onClick={() => onAdd("microphone")}>Add microphone</Button>
+            </div>
+          )}
+        </div>
       ) : (
         <ul aria-label="Mixer" className="divide-y divide-line">
           {sounding.map((i) => (
