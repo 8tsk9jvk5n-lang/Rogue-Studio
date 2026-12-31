@@ -58,6 +58,11 @@ describe("capture sources", () => {
     // Properties: switch back to any fullscreen game.
     await user.click(await screen.findByRole("radio", { name: "Any fullscreen game" }));
     await waitFor(() => expect(lastItem(db).source).toEqual({ kind: "gameCapture", window: null, captureCursor: true }));
+    // The list of games is only there for a specific one, and choosing that way works here too.
+    expect(screen.queryByLabelText("Game")).toBeNull();
+    await user.click(screen.getByRole("radio", { name: "A specific game" }));
+    await user.selectOptions(await screen.findByLabelText("Game"), "Minecraft 1.21:GLFW30:javaw.exe");
+    await waitFor(() => expect(lastItem(db).source).toMatchObject({ window: "Minecraft 1.21:GLFW30:javaw.exe" }));
   });
 
   it("adds window capture with the cursor on by default, and refreshes the list", async () => {

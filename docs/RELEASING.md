@@ -45,7 +45,7 @@ Updates are signed with your own key; the app refuses any update that isn't.
 
 In the app: Settings › Updates (automatic check at start can be turned off;
 installing is refused while live or recording). Builds made without the key
-say "Updates aren't set up in this build".
+say "This version doesn't update itself" and link to the download page.
 
 ## 3. Windows signing
 

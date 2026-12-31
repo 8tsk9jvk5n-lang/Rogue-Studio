@@ -62,7 +62,7 @@ describe("updates", () => {
   it("explains builds without updates", async () => {
     const r = await start();
     await settingsTab(r, "Updates");
-    expect(await screen.findByText("Updates aren't set up in this build")).toBeInTheDocument();
+    expect(await screen.findByText("This version doesn't update itself")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Check for updates" })).not.toBeInTheDocument();
   });
 

@@ -94,7 +94,7 @@ runners without a display. The Tauri crate only adapts types and errors.
 ## Preview
 
 About ten times a second, right after libobs has composed the program, the GPU
-draws it into a 640 px wide texture and copies that to memory
+draws it into a texture of at most as many pixels as full HD and copies that to memory
 (`preview.rs`, libobs's main-rendered callback). A worker thread JPEG-encodes
 it if the picture changed. The desktop shell serves it at
 `preview://localhost/frame` (`http://preview.localhost/frame` on Windows); each

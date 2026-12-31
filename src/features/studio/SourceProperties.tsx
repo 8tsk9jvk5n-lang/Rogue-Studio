@@ -2,7 +2,7 @@ import { Layers } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { Button, Field, Notice, Segmented, Select, TextInput, Toggle } from "../../components/ui";
-import type { SceneItem, ScenesState, Transform } from "../../lib/types";
+import type { SceneItem, ScenesState, SourceSpec, Transform } from "../../lib/types";
 import { FileField } from "./FileField";
 import { FiltersSection } from "./FiltersSection";
 import { KIND_META, WINDOW_KINDS, WindowPicker, deviceIdOf, useDevices, useWindows, withDevice } from "./sourceKinds";
@@ -32,6 +32,29 @@ function NumberField({ label, value, onChange, step = 1, suffix }: { label: stri
       <label htmlFor={id} className="text-[11px] text-muted">{label}{suffix && ` (${suffix})`}</label>
       <TextInput id={id} type="number" step={step} className="h-8 w-full font-mono text-xs" value={Number.isFinite(value) ? value : ""} onChange={(e) => onChange(Number(e.target.value))} />
     </div>
+  );
+}
+
+function GameSettings({ item, source, windows, run }: { item: SceneItem; source: Extract<SourceSpec, { kind: "gameCapture" }>; windows: ReturnType<typeof useWindows>; run: (fn: () => Promise<ScenesState>) => Promise<unknown> }) {
+  const { backend } = useReadyApp();
+  // Chosen "a specific game", and still has to say which.
+  const [choosing, setChoosing] = useState(false);
+  const one = choosing || source.window !== null;
+  const change = (patch: Partial<typeof source>) => run(() => backend.updateSceneItem(item.id, { source: { ...source, ...patch } }));
+  return (
+    <>
+      <Segmented
+        label="Which game"
+        value={one ? "window" : "any"}
+        onChange={(v) => {
+          setChoosing(v === "window");
+          if (v === "any" && source.window !== null) void change({ window: null });
+        }}
+        options={[{ value: "any", label: "Any fullscreen game" }, { value: "window", label: "A specific game" }]}
+      />
+      {one && <WindowPicker id="pp-window" label="Game" disabled={item.locked} value={source.window ?? ""} windows={windows} hint="Start the game first." onChange={(window) => void change({ window })} />}
+      <Toggle label="Capture the mouse cursor" checked={source.captureCursor} disabled={item.locked} onChange={(captureCursor) => void change({ captureCursor })} />
+    </>
   );
 }
 
@@ -94,28 +117,7 @@ export function PropertiesPanel({ item, missing, run }: { item: SceneItem; /** I
         />
       )}
       {item.source.kind === "overlay" && <OverlaySourceInfo overlayId={item.source.overlayId} />}
-      {item.source.kind === "gameCapture" && (() => {
-        const src = item.source;
-        return (
-          <>
-            <Segmented
-              label="Which game"
-              value={src.window === null ? "any" : "window"}
-              onChange={(v) => v === "any" && run(() => backend.updateSceneItem(item.id, { source: { ...src, window: null } }))}
-              options={[{ value: "any", label: "Any fullscreen game" }, { value: "window", label: "A specific game" }]}
-            />
-            <WindowPicker
-              id="pp-window"
-              label="Game"
-              disabled={item.locked}
-              value={src.window ?? ""}
-              windows={windows}
-              onChange={(w) => run(() => backend.updateSceneItem(item.id, { source: { ...src, window: w } }))}
-            />
-            <Toggle label="Capture the mouse cursor" checked={src.captureCursor} disabled={item.locked} onChange={(captureCursor) => run(() => backend.updateSceneItem(item.id, { source: { ...src, captureCursor } }))} />
-          </>
-        );
-      })()}
+      {item.source.kind === "gameCapture" && <GameSettings key={item.id} item={item} source={item.source} windows={windows} run={run} />}
       {item.source.kind === "windowCapture" && (() => {
         const src = item.source;
         return (
@@ -161,7 +163,7 @@ export function PropertiesPanel({ item, missing, run }: { item: SceneItem; /** I
             </div>
           )}
           {isPro && (
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 items-end gap-2">
               <NumberField label="Crop left" value={t.cropLeft} onChange={(v) => setT({ ...t, cropLeft: Math.max(0, Math.round(v)) })} />
               <NumberField label="Crop top" value={t.cropTop} onChange={(v) => setT({ ...t, cropTop: Math.max(0, Math.round(v)) })} />
               <NumberField label="Crop right" value={t.cropRight} onChange={(v) => setT({ ...t, cropRight: Math.max(0, Math.round(v)) })} />

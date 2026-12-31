@@ -15,9 +15,11 @@ export function UpdatesPanel() {
   const [progress, setProgress] = useState<{ received: number; total: number | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
+  const [site, setSite] = useState<string | null>(null);
 
   useEffect(() => {
     backend.updateStatus().then(setStatus, (e) => setError(toBackendError(e).message));
+    backend.about().then((a) => setSite(a.sourceUrl), () => {});
     const offA = backend.onUpdateAvailable(() => backend.updateStatus().then(setStatus, () => {}));
     const offP = backend.onUpdateProgress(setProgress);
     return () => {
@@ -62,8 +64,13 @@ export function UpdatesPanel() {
           ]}
         />
         {!status.configured ? (
-          <Notice tone="info" title="Updates aren't set up in this build">
-            This copy was built without an update key, so it can't update itself. Official releases can; to set up your own, see docs/RELEASING.md.
+          <Notice tone="info" title="This version doesn't update itself">
+            <p>Download the newest version and install it over this one. Your settings stay.</p>
+            {site && (
+              <Button className="mt-2" size="sm" icon={<ExternalLink className="size-3.5" />} onClick={() => backend.openExternal(`${site}/releases/latest`).catch((e) => setError(toBackendError(e).message))}>
+                Open the download page
+              </Button>
+            )}
           </Notice>
         ) : (
           <>

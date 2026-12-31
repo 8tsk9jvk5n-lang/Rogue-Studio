@@ -1,7 +1,7 @@
 //! In-app preview, built to cost almost nothing.
 //!
 //! About ten times a second, right after libobs has composed the program, the
-//! GPU draws it into a small texture and copies that to memory. Nothing else
+//! GPU draws it into a texture of at most full HD and copies that to memory. Nothing else
 //! is read back: full-size frames stay on the GPU, so previewing doesn't slow
 //! down a game, a recording or a stream. The Studio-mode scene is drawn the
 //! same way, only when its preview needs a frame, instead of running a second
@@ -17,7 +17,11 @@ use rogue_studio_core::media::{PreviewFeed, PreviewFrame};
 
 use crate::ffi::{self, Api, Ptr};
 
-pub const PREVIEW_SIDE: u32 = 960;
+/// Pixels in a preview picture at most: a full HD canvas goes out as it is, a
+/// bigger one is made smaller. That stays sharp in a big window.
+pub const PREVIEW_PIXELS: u32 = 1920 * 1080;
+/// JPEG quality; lower smears small text.
+const PREVIEW_QUALITY: u8 = 85;
 /// Preview frames per second (approximate; a whole fraction of the canvas rate).
 pub const PREVIEW_FPS: u32 = 10;
 
@@ -74,11 +78,12 @@ pub struct Preview {
     worker: Option<JoinHandle<()>>,
 }
 
-/// Preview size for a given output size, in its shape: the longest side is
-/// `PREVIEW_SIDE`, so a vertical picture costs as much as a wide one.
+/// Preview size for a given output size, in its shape and never bigger than it.
+/// Counted in pixels, so every shape costs about the same.
 pub fn preview_size((w, h): (u32, u32)) -> (u32, u32) {
-    let longest = w.max(h).max(1) as u64;
-    let side = |v: u32| ((PREVIEW_SIDE as u64 * v as u64 / longest) as u32).max(2) & !1;
+    let pixels = (w as f64 * h as f64).max(1.0);
+    let scale = (PREVIEW_PIXELS as f64 / pixels).sqrt().min(1.0);
+    let side = |v: u32| ((v as f64 * scale).round() as u32).max(2) & !1;
     (side(w), side(h))
 }
 
@@ -262,8 +267,8 @@ fn encode_loop(shared: &Shared) {
         if next == shown {
             continue; // the same picture: nothing to encode, send or draw
         }
-        let mut jpeg = Vec::with_capacity(64 * 1024);
-        if jpeg_encoder::Encoder::new(&mut jpeg, 72).encode(&next, w as u16, h as u16, jpeg_encoder::ColorType::Rgba).is_ok() {
+        let mut jpeg = Vec::with_capacity(256 * 1024);
+        if jpeg_encoder::Encoder::new(&mut jpeg, PREVIEW_QUALITY).encode(&next, w as u16, h as u16, jpeg_encoder::ColorType::Rgba).is_ok() {
             sequence += 1;
             shared.feed.publish(PreviewFrame { jpeg: Arc::new(jpeg), width: w, height: h, sequence });
         }
@@ -277,10 +282,12 @@ mod tests {
 
     #[test]
     fn preview_keeps_aspect_ratio_with_even_height() {
-        assert_eq!(preview_size((1920, 1080)), (960, 540));
-        assert_eq!(preview_size((1280, 720)), (960, 540));
-        assert_eq!(preview_size((1080, 1920)), (540, 960));
-        assert_eq!(preview_size((5120, 1440)), (960, 270));
+        assert_eq!(preview_size((1920, 1080)), (1920, 1080));
+        assert_eq!(preview_size((1280, 720)), (1280, 720), "never blown up");
+        assert_eq!(preview_size((1080, 1920)), (1080, 1920));
+        assert_eq!(preview_size((3840, 2160)), (1920, 1080));
+        assert_eq!(preview_size((3440, 1440)), (2226, 932));
+        assert_eq!(preview_size((7680, 4320)), (1920, 1080));
         assert_eq!(preview_size((2560, 1080)).1 % 2, 0);
     }
 
