@@ -1,9 +1,10 @@
-import { RotateCcw } from "lucide-react";
+import { FolderOpen, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { Button, Card, Field, Notice, Select, TextInput, cx } from "../../components/ui";
 import { toBackendError } from "../../lib/backend";
 import type { Profile, ProfileSettings, ProfileTemplateId, TemplateInfo } from "../../lib/types";
+import { MIN_SIDE, RESOLUTIONS, outputSizes, sameShape, sentWidth, sizeKey, sizeLabel, type Size } from "../../lib/resolutions";
 import { TEMPLATE_META, TEMPLATE_ORDER } from "./templates";
 
 export type ProfileSection = "video" | "recording" | "audio";
@@ -71,14 +72,6 @@ function SaveBar({ d }: { d: Draft }) {
 }
 
 const FPS_OPTIONS = ["24", "25", "29.97", "30", "50", "59.94", "60"].map((v) => ({ value: v, label: `${v} fps` }));
-const RES_PRESETS = [
-  [1280, 720],
-  [1600, 900],
-  [1920, 1080],
-  [2560, 1440],
-  [3840, 2160],
-] as const;
-
 function NumberInput({ id, value, onChange, label }: { id: string; value: number; onChange: (n: number) => void; label: string }) {
   return (
     <TextInput
@@ -95,28 +88,32 @@ function NumberInput({ id, value, onChange, label }: { id: string; value: number
   );
 }
 
-function ResolutionField({ id, label, hint, w, h, onChange }: {
+function ResolutionField({ id, label, hint, w, h, groups, onChange }: {
   id: string;
   label: string;
   hint: string;
   w: number;
   h: number;
+  groups: { group: string; sizes: Size[] }[];
   onChange: (w: number, h: number) => void;
 }) {
-  const preset = RES_PRESETS.find(([pw, ph]) => pw === w && ph === h);
+  const listed = groups.some((g) => g.sizes.some((x) => x.w === w && x.h === h));
   return (
     <Field label={label} hint={hint} htmlFor={`${id}-preset`}>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Select
           id={`${id}-preset`}
-          className="w-36"
-          value={preset ? `${w}x${h}` : "custom"}
+          className="w-64"
+          value={listed ? sizeKey(w, h) : "custom"}
           onChange={(e) => {
             if (e.target.value === "custom") return;
             const [nw, nh] = e.target.value.split("x").map(Number);
             onChange(nw, nh);
           }}
-          options={[...RES_PRESETS.map(([pw, ph]) => ({ value: `${pw}x${ph}`, label: `${pw}×${ph}` })), { value: "custom", label: "Custom" }]}
+          options={[
+            ...groups.flatMap((g) => g.sizes.map((x) => ({ value: sizeKey(x.w, x.h), label: sizeLabel(x), group: g.group }))),
+            { value: "custom", label: "Custom: type it here →" },
+          ]}
         />
         <NumberInput id={`${id}-w`} label={`${label} width`} value={w} onChange={(n) => onChange(n, h)} />
         <span className="text-muted">×</span>
@@ -133,7 +130,23 @@ function VideoPanel({ d }: { d: Draft }) {
     backend.listProfileTemplates().then(setTemplates).catch(() => setTemplates([]));
   }, [backend]);
 
+  const [screens, setScreens] = useState<Size[]>([]);
+  useEffect(() => {
+    backend.listScreens().then(setScreens, () => setScreens([]));
+  }, [backend]);
+
   const v = d.draft.video;
+  const canvas = { w: v.baseWidth, h: v.baseHeight };
+  const output = { w: v.outputWidth, h: v.outputHeight };
+  const valid = canvas.w >= MIN_SIDE && canvas.h >= MIN_SIDE;
+  const stretched = valid && !sameShape(output, canvas);
+
+  /** The output goes along when it was the whole canvas, or doesn't suit the new one. */
+  function setCanvas(w: number, h: number) {
+    const whole = output.w === sentWidth(canvas.w) && output.h === canvas.h;
+    const suits = output.w <= w && output.h <= h && sameShape(output, { w, h });
+    setV({ baseWidth: w, baseHeight: h, ...(whole || !suits ? { outputWidth: sentWidth(w), outputHeight: h } : {}) });
+  }
   const setV = (patch: Partial<typeof v>) => d.setDraft({ ...d.draft, video: { ...v, ...patch } });
   const matching = templates.find((t) => same(t.settings.video, v))?.id;
 
@@ -171,19 +184,31 @@ function VideoPanel({ d }: { d: Draft }) {
         <ResolutionField
           id="canvas"
           label="Canvas (base) resolution"
-          hint="The size you design scenes at. Usually your main monitor's resolution."
+          hint="The size you build your scenes at. Usually that of your screen; choose a vertical one for TikTok or Shorts."
           w={v.baseWidth}
           h={v.baseHeight}
-          onChange={(baseWidth, baseHeight) => setV({ baseWidth, baseHeight })}
+          groups={[...(screens.length ? [{ group: "Your screens", sizes: screens }] : []), ...RESOLUTIONS]}
+          onChange={setCanvas}
         />
         <ResolutionField
           id="output"
           label="Output (scaled) resolution"
-          hint="What viewers receive. Lower resolutions need less upload speed."
+          hint="What viewers get. A smaller one needs less upload speed and a lighter computer."
           w={v.outputWidth}
           h={v.outputHeight}
+          groups={[{ group: "Same shape as your canvas", sizes: valid ? outputSizes(canvas) : [] }]}
           onChange={(outputWidth, outputHeight) => setV({ outputWidth, outputHeight })}
         />
+        {stretched && (
+          <Notice tone="warning" title="The output has another shape than the canvas" className="lg:col-span-2">
+            The picture will look stretched. Choose an output from the list to keep it right.
+          </Notice>
+        )}
+        {(v.outputWidth > 4096 || v.outputHeight > 4096) && (
+          <Notice tone="info" title="This is very big for a stream" className="lg:col-span-2">
+            Many graphics cards can't encode H.264 with a side longer than 4096. If going live or recording fails, choose a smaller output.
+          </Notice>
+        )}
         <Field label="Frame rate" htmlFor="fps" hint="60 fps looks smoother for games but needs roughly 1.5× the bitrate of 30 fps.">
           <Select id="fps" className="w-36" value={v.fps} onChange={(e) => setV({ fps: e.target.value as typeof v.fps })} options={FPS_OPTIONS} />
         </Field>
@@ -238,19 +263,26 @@ function VideoPanel({ d }: { d: Draft }) {
 }
 
 function RecordingPanel({ d }: { d: Draft }) {
-  const { info, isPro } = useReadyApp();
+  const { backend, info, isPro } = useReadyApp();
   const r = d.draft.recording;
   const setR = (patch: Partial<typeof r>) => d.setDraft({ ...d.draft, recording: { ...r, ...patch } });
   return (
     <Card title="Recording" description="Used by Record, the replay buffer and the Recordings page.">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Field label="Recording folder" htmlFor="rec-dir" hint={`Leave empty to use ${info.paths.defaultRecordingDir ?? "your Videos folder"}.`}>
-          <TextInput
-            id="rec-dir"
-            placeholder={info.paths.defaultRecordingDir ?? ""}
-            value={r.directory ?? ""}
-            onChange={(e) => setR({ directory: e.target.value === "" ? null : e.target.value })}
-          />
+          <div className="flex gap-2">
+            <div className="min-w-0 flex-1">
+              <TextInput
+                id="rec-dir"
+                placeholder={info.paths.defaultRecordingDir ?? ""}
+                value={r.directory ?? ""}
+                onChange={(e) => setR({ directory: e.target.value === "" ? null : e.target.value })}
+              />
+            </div>
+            <Button icon={<FolderOpen className="size-3.5" />} aria-label="Choose recording folder" onClick={() => void backend.pickFolder().then((directory) => directory && setR({ directory }), () => {})}>
+              Choose…
+            </Button>
+          </div>
         </Field>
         <Field
           label="File format"

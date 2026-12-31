@@ -2,9 +2,10 @@ import { lazy, Suspense } from "react";
 import { StartupNotices } from "../components/shell/StartupNotices";
 import { Sidebar } from "../components/shell/Sidebar";
 import { TopBar } from "../components/shell/TopBar";
-import { Button, KeyValue, Notice, Spinner } from "../components/ui";
+import { Button, KeyValue, Notice, Spinner, cx } from "../components/ui";
 import { Onboarding } from "../features/onboarding/Onboarding";
 import { LiveProvider } from "../features/live/LiveContext";
+import { RecordingProvider } from "../features/recordings/useRecording";
 import { OverviewPage } from "../features/overview/OverviewPage";
 import { PairingDialog } from "../features/integrations/PairingDialog";
 import { useApp } from "./AppContext";
@@ -92,12 +93,13 @@ export function App() {
 
   return (
     <LiveProvider>
+    <RecordingProvider>
     <div className="flex h-full">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
         <StartupNotices />
-        <main className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+        <main className={cx("min-h-0 flex-1 overflow-y-auto", section === "studio" ? "p-3" : "p-6")}>
           <Suspense fallback={<Spinner label="Loading…" />}>
             <SectionView id={section} />
           </Suspense>
@@ -105,6 +107,7 @@ export function App() {
       </div>
       <PairingDialog />
     </div>
+    </RecordingProvider>
     </LiveProvider>
   );
 }

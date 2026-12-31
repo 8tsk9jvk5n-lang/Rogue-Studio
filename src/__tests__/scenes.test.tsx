@@ -27,7 +27,7 @@ describe("scene editor", () => {
     await user.click(screen.getByRole("button", { name: "Add scene" }));
     await user.click(await scenes().findByText("Scene 2"));
     await waitFor(() => expect(db.settings.activeSceneId).not.toBe("s1"));
-    expect(screen.getByText("This scene is empty. Add a display, camera or microphone to get started.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add the first source" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Rename scene" }));
     const input = screen.getByLabelText("Name", { selector: "#nd-name" });
@@ -39,6 +39,7 @@ describe("scene editor", () => {
     expect(await scenes().findByText("Just Chatting")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Delete scene" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Remove “Just Chatting”?" })).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(db.collections[0].scenes).toHaveLength(1));
     expect(screen.getByRole("button", { name: "Delete scene" })).toBeDisabled();
   });
@@ -46,8 +47,8 @@ describe("scene editor", () => {
   it("adds a source with a real device and selects it", async () => {
     const { user, db } = await openStudio();
     await user.click(screen.getByRole("button", { name: "Add source" }));
-    const dialog = screen.getByRole("dialog", { name: "Add source" });
-    await user.selectOptions(within(dialog).getByLabelText("Type"), "display");
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Display capture" }));
     await within(dialog).findByRole("option", { name: "Display 1 (1920×1080)" });
     await user.selectOptions(within(dialog).getByLabelText("Device"), "0");
     await user.type(within(dialog).getByLabelText("Name (optional)"), "Game screen");
@@ -59,12 +60,11 @@ describe("scene editor", () => {
   });
 
   it("rejects a relative image path with the backend's message", async () => {
-    const { user } = await openStudio();
+    const { user, db } = await openStudio();
     await user.click(screen.getByRole("button", { name: "Add source" }));
-    const dialog = screen.getByRole("dialog", { name: "Add source" });
-    await user.selectOptions(within(dialog).getByLabelText("Type"), "image");
-    await user.type(within(dialog).getByLabelText("Image file"), "logo.png");
-    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+    const dialog = screen.getByRole("dialog");
+    db.overlays.nextPick = "logo.png";
+    await user.click(within(dialog).getByRole("button", { name: "Image" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(/absolute/);
   });
 
@@ -76,6 +76,10 @@ describe("scene editor", () => {
     await user.click(screen.getByRole("button", { name: "Move source up" }));
     await waitFor(() => expect(db.collections[0].scenes[0].items.map((i) => i.id)).toEqual(["i2", "i1"]));
     await user.click(screen.getByRole("button", { name: "Remove source" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(db.collections[0].scenes[0].items).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Remove source" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(db.collections[0].scenes[0].items).toHaveLength(1));
   });
 

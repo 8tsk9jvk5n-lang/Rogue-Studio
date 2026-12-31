@@ -9,7 +9,7 @@ import { BackupPanel } from "./BackupPanel";
 import { ProfileSettingsPanel } from "./ProfileSettingsPanels";
 import { ProfilesPanel } from "./ProfilesPanel";
 import { AboutPanel, CrashReportsPanel, UpdatesPanel } from "./ReleasePanels";
-import { onSettingsTabRequest, takeSettingsTab } from "./settingsTab";
+import { clearSettingsTab, onSettingsTabRequest, requestedSettingsTab } from "./settingsTab";
 
 const TABS = [
   { id: "general", label: "General" },
@@ -114,16 +114,15 @@ function DiagnosticsPanel() {
 
 export function SettingsPage() {
   const [tab, setTab] = useState<TabId>(() => {
-    const t = takeSettingsTab();
+    const t = requestedSettingsTab();
     return TABS.some((x) => x.id === t) ? (t as TabId) : "general";
   });
-  useEffect(
-    () =>
-      onSettingsTabRequest((t) => {
-        if (TABS.some((x) => x.id === t)) setTab(t as TabId);
-      }),
-    [],
-  );
+  useEffect(() => {
+    clearSettingsTab();
+    return onSettingsTabRequest((t) => {
+      if (TABS.some((x) => x.id === t)) setTab(t as TabId);
+    });
+  }, []);
   return (
     <div>
       <PageHeader title="Settings" description="Everything here is saved on this computer and is there again when Rogue Studio starts." />

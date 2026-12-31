@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Eye, EyeOff, Folder, Lock, LockOpen } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentType, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cx } from "../../components/ui";
 import type { PlacedLayer, SceneItem, SourceKind } from "../../lib/types";
 import { blocks, drop, sameOrder, type Picked, type Spot } from "./layers";
@@ -37,13 +37,23 @@ interface RowProps {
   marker: "before" | "after" | "into" | null;
   onPress: (e: ReactPointerEvent) => void;
   onPick: () => void;
+  onMenu: (e: MouseEvent) => void;
+  renaming: boolean;
+  onRenaming: (on: boolean) => void;
   onRename: (name: string) => void;
   onVisible: () => void;
   onLocked: () => void;
 }
 
-function Row({ row, name, icon: Icon, picked, visible, locked, inFolder, fold, marker, onPress, onPick, onRename, onVisible, onLocked }: RowProps) {
-  const [draft, setDraft] = useState<string | null>(null);
+function Row({ row, name, icon: Icon, picked, visible, locked, inFolder, fold, marker, onPress, onPick, onMenu, renaming, onRenaming, onRename, onVisible, onLocked }: RowProps) {
+  const [draft, setText] = useState<string | null>(null);
+  const setDraft = (v: string | null) => {
+    setText(v);
+    if (v === null) onRenaming(false);
+  };
+  useEffect(() => {
+    if (renaming) setText(name);
+  }, [renaming, name]);
   const what = "folder" in row ? `folder ${name}` : name;
   const finish = (save: boolean) => {
     if (save && draft?.trim() && draft.trim() !== name) onRename(draft.trim());
@@ -61,8 +71,9 @@ function Row({ row, name, icon: Icon, picked, visible, locked, inFolder, fold, m
       onPointerDown={(e) => draft === null && onPress(e)}
       onClick={onPick}
       onDoubleClick={() => setDraft(name)}
+      onContextMenu={onMenu}
       className={cx(
-        "group relative flex h-9 cursor-pointer items-center gap-1.5 rounded-md pr-1.5 text-sm",
+        "group relative flex h-8 cursor-pointer items-center gap-1.5 rounded-md pr-1.5 text-sm",
         inFolder ? "pl-8" : fold ? "pl-1" : "pl-2.5",
         picked ? "bg-accent-soft text-fg outline outline-1 -outline-offset-1 outline-accent" : "hover:bg-panel-2",
         !visible && "text-faint",
@@ -114,13 +125,18 @@ function Row({ row, name, icon: Icon, picked, visible, locked, inFolder, fold, m
 }
 
 /** The layers of a scene, top layer first, with folders. Drag to move them. */
-export function LayerList({ items, order, icons, picked, onPick, onArrange, onItem, onRenameFolder, onFolder }: {
+export function LayerList({ items, order, icons, picked, renaming, onPick, onMenu, onRenaming, onArrange, onItem, onRenameFolder, onFolder }: {
   items: SceneItem[];
   /** Top first. */
   order: PlacedLayer[];
   icons: Record<SourceKind, { icon: ComponentType<{ className?: string }> }>;
   picked: Picked | null;
+  /** The row whose name is being changed, when that was asked for from a menu. */
+  renaming: Picked | null;
   onPick: (p: Picked) => void;
+  /** The right mouse button. */
+  onMenu: (p: Picked, e: MouseEvent) => void;
+  onRenaming: (p: Picked | null) => void;
   onArrange: (order: PlacedLayer[]) => void;
   onItem: (id: string, patch: { name?: string; visible?: boolean; locked?: boolean }) => void;
   onRenameFolder: (from: string, to: string) => void;
@@ -194,6 +210,9 @@ export function LayerList({ items, order, icons, picked, onPick, onArrange, onIt
         marker={markerOf(row)}
         onPress={(e) => press(e, row)}
         onPick={() => onPick(row)}
+        onMenu={(e) => onMenu(row, e)}
+        renaming={isPicked(renaming, row)}
+        onRenaming={() => onRenaming(null)}
         onRename={(name) => onItem(id, { name })}
         onVisible={() => onItem(id, { visible: !it.visible })}
         onLocked={() => onItem(id, { locked: !it.locked })}
@@ -239,6 +258,9 @@ export function LayerList({ items, order, icons, picked, onPick, onArrange, onIt
             }
             onPress={(e) => press(e, row)}
             onPick={() => onPick(row)}
+            onMenu={(e) => onMenu(row, e)}
+            renaming={isPicked(renaming, row)}
+            onRenaming={() => onRenaming(null)}
             onRename={(name) => onRenameFolder(folder, name)}
             onVisible={() => onFolder(folder, { visible: !visible })}
             onLocked={() => onFolder(folder, { locked: !locked })}

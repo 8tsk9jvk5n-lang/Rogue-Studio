@@ -5,6 +5,9 @@
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { availableMonitors } from "@tauri-apps/api/window";
+import { even, type Size } from "./resolutions";
 import type {
   PlacedLayer,
   SceneLayout,
@@ -82,8 +85,9 @@ import type {
   TemplateInfo,
 } from "./types";
 
-const SOUND_FILES = ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"];
-const VIDEO_FILES = ["mp4", "mov", "webm", "mkv", "avi", "m4v", "flv", "ts", "gif"];
+export const IMAGE_FILES = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+export const SOUND_FILES = ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"];
+export const VIDEO_FILES = ["mp4", "mov", "webm", "mkv", "avi", "m4v", "flv", "ts"];
 
 export interface Backend {
   getBootstrap(): Promise<Bootstrap>;
@@ -144,6 +148,14 @@ export interface Backend {
   setActiveCollection(id: string): Promise<ScenesState>;
   setSceneFolder(id: string, folder: string | null): Promise<ScenesState>;
   /** Asks where to save, then writes the file. Resolves false if cancelled. */
+  /** Like pickFile, but more than one may be chosen. */
+  pickFiles(kind: "image" | "media"): Promise<string[]>;
+  /** Asks for a folder. Resolves null if cancelled. */
+  pickFolder(): Promise<string | null>;
+  /** The size of every screen, in real pixels. */
+  listScreens(): Promise<Size[]>;
+  /** Files dragged from the computer onto the window. Returns an unsubscribe function. */
+  onFileDrop(cb: (e: { type: "over" | "leave" } | { type: "drop"; paths: string[] }) => void): () => void;
   exportCollection(id: string, suggestedName: string): Promise<boolean>;
   /** Asks for a file and imports it. Resolves null if cancelled. */
   importCollection(): Promise<ScenesState | null>;
@@ -544,11 +556,39 @@ export const tauriBackend: Backend = {
   overlayRuntime: () => call("overlay_runtime"),
   overlayTestAlert: (overlayId, kind) => call("overlay_test_alert", { overlayId, kind }),
   overlayClearAlerts: () => call("overlay_clear_alerts"),
+  async pickFiles(kind) {
+    if (!isTauri()) throw new BackendError(NOT_IN_DESKTOP);
+    const filters = [
+      kind === "image" ? { name: "Images", extensions: IMAGE_FILES } : { name: "Videos and sound", extensions: [...VIDEO_FILES, ...SOUND_FILES] },
+      { name: "All files", extensions: ["*"] },
+    ];
+    return (await openDialog({ multiple: true, directory: false, filters })) ?? [];
+  },
+  async pickFolder() {
+    if (!isTauri()) throw new BackendError(NOT_IN_DESKTOP);
+    return openDialog({ multiple: false, directory: true });
+  },
+  async listScreens() {
+    if (!isTauri()) return [];
+    return (await availableMonitors()).map((m, i) => ({ w: even(m.size.width), h: even(m.size.height), name: `screen ${i + 1}` }));
+  },
+  onFileDrop(cb) {
+    if (!isTauri()) return () => {};
+    let off = () => {};
+    let stopped = false;
+    void getCurrentWebview()
+      .onDragDropEvent(({ payload: p }) => cb(p.type === "drop" ? { type: "drop", paths: p.paths } : { type: p.type === "leave" ? "leave" : "over" }))
+      .then((un) => (stopped ? un() : (off = un)));
+    return () => {
+      stopped = true;
+      off();
+    };
+  },
   async pickFile(kind) {
     if (!isTauri()) throw new BackendError(NOT_IN_DESKTOP);
     const filters =
       kind === "image"
-        ? [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp"] }]
+        ? [{ name: "Images", extensions: IMAGE_FILES }]
         : kind === "media"
           ? [
               { name: "Videos and sound", extensions: [...VIDEO_FILES, ...SOUND_FILES] },

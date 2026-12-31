@@ -343,15 +343,14 @@ pub struct ProfileSettings {
     pub audio: AudioSettings,
 }
 
-const MIN_W: u32 = 320;
-const MIN_H: u32 = 240;
-const MAX_W: u32 = 7680;
-const MAX_H: u32 = 4320;
+/// Shortest and longest side, either way up: 8K also fits vertically.
+const MIN_SIDE: u32 = 128;
+const MAX_SIDE: u32 = 7680;
 
 fn check_dim(label: &str, w: u32, h: u32) -> CoreResult<()> {
-    if !(MIN_W..=MAX_W).contains(&w) || !(MIN_H..=MAX_H).contains(&h) {
+    if ![w, h].iter().all(|side| (MIN_SIDE..=MAX_SIDE).contains(side)) {
         return Err(CoreError::validation(format!(
-            "{label} must be between {MIN_W}×{MIN_H} and {MAX_W}×{MAX_H} (got {w}×{h})."
+            "{label}: width and height must be between {MIN_SIDE} and {MAX_SIDE} (got {w}×{h})."
         )));
     }
     if !w.is_multiple_of(2) || !h.is_multiple_of(2) {
@@ -549,6 +548,13 @@ mod tests {
         let mut s = ProfileSettings::default();
         s.video.base_width = 100;
         assert!(s.validate().is_err());
+
+        // Either way up, from 144p to 8K.
+        for (w, h) in [(256, 144), (1080, 1920), (4320, 7680), (7680, 4320), (5120, 1440), (1366, 768)] {
+            let mut s = ProfileSettings::default();
+            (s.video.base_width, s.video.base_height, s.video.output_width, s.video.output_height) = (w, h, w, h);
+            s.validate().unwrap_or_else(|e| panic!("{w}×{h}: {e}"));
+        }
 
         let mut s = ProfileSettings::default();
         s.video.color_space = ColorSpace::Rec2100Pq;

@@ -257,6 +257,8 @@ struct Inner {
     transition: Ptr,
     transition_spec: TransitionSpec,
     program_keys: Vec<String>,
+    /// What's shown now, to lay it out again on another canvas.
+    program: Option<ProgramSpec>,
     studio: Option<studio::StudioView>,
     studio_program: Option<ProgramSpec>,
     profile: ProfileSettings,
@@ -465,6 +467,7 @@ impl ObsEngine {
                 transition,
                 transition_spec: TransitionSpec::default(),
                 program_keys: Vec::new(),
+                program: None,
                 studio: None,
                 studio_program: None,
                 profile: profile.clone(),
@@ -978,6 +981,7 @@ impl MediaEngine for ObsEngine {
         // blocks a reset: pause the preview around it.
         let had_preview = i.preview.take().map(|p| p.stop()).is_some();
         let old = std::mem::replace(&mut i.profile, settings.clone());
+        let canvas = i.canvas;
         let result = reset_video(&i.api, settings, i.rate());
         if result.is_ok() {
             let v = &settings.video;
@@ -985,6 +989,9 @@ impl MediaEngine for ObsEngine {
             i.output = (v.output_width, v.output_height);
         } else {
             i.profile = old;
+        }
+        if i.canvas != canvas {
+            i.lay_out_again();
         }
         if had_preview {
             i.start_preview();

@@ -18,7 +18,7 @@ describe("recording", () => {
     await user.click(await screen.findByRole("button", { name: "Start recording" }));
     expect(await screen.findByText("● REC")).toBeInTheDocument();
     expect(db.recording).not.toBeNull();
-    await user.click(screen.getByRole("button", { name: "Stop recording" }));
+    await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Stop recording" }));
     await waitFor(() => expect(db.recording).toBeNull());
     const history = within(await screen.findByRole("list", { name: "Recording history" }));
     expect(history.getByText("Rogue Studio 1.mp4")).toBeInTheDocument();

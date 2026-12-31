@@ -199,15 +199,21 @@ export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
 }
 
 export function Select({ options, ...props }: SelectHTMLAttributes<HTMLSelectElement> & {
-  options: readonly { value: string; label: string; disabled?: boolean }[];
+  /** Options with the same `group` next to each other get its heading. */
+  options: readonly { value: string; label: string; disabled?: boolean; group?: string }[];
 }) {
+  const option = (o: (typeof options)[number]) => (
+    <option key={`${o.group ?? ""}/${o.value}`} value={o.value} disabled={o.disabled}>
+      {o.label}
+    </option>
+  );
+  const groups = [...new Set(options.map((o) => o.group))];
   return (
     <select {...props} className={cx(inputBase, "pr-8", sized(props.className))}>
-      {options.map((o) => (
-        <option key={o.value} value={o.value} disabled={o.disabled}>
-          {o.label}
-        </option>
-      ))}
+      {groups.map((g) => {
+        const own = options.filter((o) => o.group === g).map(option);
+        return g === undefined ? own : <optgroup key={g} label={g}>{own}</optgroup>;
+      })}
     </select>
   );
 }

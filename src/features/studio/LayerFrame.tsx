@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { cx } from "../../components/ui";
 import { HANDLES, HANDLE_POS, type Guides, type Handle } from "../../lib/boxes";
 import type { SceneItem, SceneLayout, Transform } from "../../lib/types";
@@ -12,12 +12,14 @@ const NO_GUIDES: Guides = { x: [], y: [] };
  * its handles to resize it. `onChange` is called while dragging (`done` false)
  * and once at the end.
  */
-export function LayerFrame({ layout, items, picked, onPick, onChange }: {
+export function LayerFrame({ layout, items, picked, onPick, onMenu, onChange }: {
   layout: SceneLayout;
   /** Bottom to top. */
   items: SceneItem[];
   picked: string | null;
   onPick: (id: string | null) => void;
+  /** The right mouse button, on a layer. */
+  onMenu: (id: string, e: MouseEvent) => void;
   onChange: (id: string, t: Transform, done: boolean) => Promise<void>;
 }) {
   const stage = useRef<HTMLDivElement>(null);
@@ -81,8 +83,9 @@ export function LayerFrame({ layout, items, picked, onPick, onChange }: {
     window.addEventListener("pointercancel", end);
   }
 
-  function press(e: ReactPointerEvent) {
-    if (e.button !== 0 || !stage.current) return;
+  /** The layer under the mouse. */
+  function under(e: MouseEvent): SceneItem | undefined {
+    if (!stage.current) return undefined;
     const r = stage.current.getBoundingClientRect();
     const point = { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
     const hit = (i: SceneItem) => {
@@ -90,9 +93,20 @@ export function LayerFrame({ layout, items, picked, onPick, onChange }: {
       return i.visible && !i.locked && its !== undefined && contains(i.transform, its, layout, point);
     };
     // The chosen layer first, so one that lies behind another can be moved too.
-    const it = item && hit(item) ? item : [...items].reverse().find(hit);
+    return item && hit(item) ? item : [...items].reverse().find(hit);
+  }
+
+  function press(e: ReactPointerEvent) {
+    if (e.button !== 0) return;
+    const it = under(e);
     onPick(it?.id ?? null);
     if (it) drag(e, it, null);
+  }
+
+  function menu(e: MouseEvent) {
+    e.preventDefault();
+    const it = under(e);
+    if (it) onMenu(it.id, e);
   }
 
   function key(e: KeyboardEvent) {
@@ -109,7 +123,7 @@ export function LayerFrame({ layout, items, picked, onPick, onChange }: {
   return (
     // A little wider than the picture, so handles at its edge can be grabbed.
     <div className="absolute -inset-2 overflow-hidden">
-      <div ref={stage} role="application" aria-label="Move layers" tabIndex={0} onPointerDown={press} onKeyDown={key} className="absolute inset-2 outline-none">
+      <div ref={stage} role="application" aria-label="Move layers" tabIndex={0} onPointerDown={press} onContextMenu={menu} onKeyDown={key} className="absolute inset-2 outline-none">
         {box && (
           <div
             data-testid="layer-frame"

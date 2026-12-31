@@ -81,3 +81,14 @@ export function resized(start: Transform, size: LayerSize, canvas: Canvas, handl
   const y = handle.includes("n") ? from.y + from.height - c.height * scaleY : from.y;
   return { transform: { ...u, x, y, scaleX, scaleY }, guides: shown };
 }
+
+/** The same size, in the middle of the canvas. */
+export function centred(t: Transform, size: LayerSize, canvas: Canvas): Transform {
+  const u = unfit(t, size, canvas);
+  const c = cropped(t, size);
+  const middle = turn((c.width * u.scaleX) / 2, (c.height * u.scaleY) / 2, t.rotation);
+  return { ...u, x: canvas.width / 2 - middle.x, y: canvas.height / 2 - middle.y };
+}
+
+/** One pixel of the picture is one pixel of the canvas, in the middle. */
+export const originalSize = (t: Transform, size: LayerSize, canvas: Canvas): Transform => centred({ ...unfit(t, size, canvas), scaleX: 1, scaleY: 1 }, size, canvas);

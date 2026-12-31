@@ -1,32 +1,52 @@
 # Studio
 
-## Layers
+The preview is on top. Under it, as in OBS: **Scenes**, **Sources**, **Audio
+mixer**, **Scene transitions** and **Controls**. Beside the preview are the
+properties of the chosen source; **Hide properties** makes room for a bigger
+picture.
 
-Everything in a scene is a layer. The top of the list is drawn on top.
+## Sources
 
-- **Add** adds a source. For an image, video or sound, press **Choose…** and
-  pick the file. **Choose…** in the properties swaps it for another file.
-- Drag a layer up or down to change the order. The arrows under the list do
+Everything in a scene is a source. The top of the list is drawn on top.
+
+- **+** adds one. **Image** and **Video or sound** open the file window at
+  once; you can choose more than one file.
+- Or drag images, videos and sounds from your computer onto the window.
+- Drag a source up or down to change the order. The arrows under the list do
   the same without a mouse.
 - Double-click a name (or press **F2**) to rename it.
-- The eye hides a layer, the lock keeps it from being moved or changed.
+- The eye hides a source, the lock keeps it from being moved or changed.
+- The right mouse button, in the list or in the preview, has more: duplicate,
+  fit to screen, original size, put in the middle, to the front, to the back.
 
 ## Folders
 
-Choose a layer and press **Put in a new folder**, then drag others onto the
+Choose a source and press **Put in a new folder**, then drag others onto the
 folder. The eye and the lock of a folder work on everything in it. Removing a
-folder keeps its layers. Folders are part of the scene: they're in
+folder keeps its sources. Folders are part of the scene: they're in
 duplicates, exports and backups.
+
+## Resolution
+
+**Controls › Resolution & video**, or the size in the top bar.
+
+- **Canvas**: what you build your scenes on. The list has your own screens
+  and the usual sizes from 144p to 8K: widescreen, vertical, square,
+  ultrawide, laptops and classic. Or type your own, up to 7680 on a side.
+- **Output**: what viewers get. The list has what fits in the canvas and has
+  its shape. The engine sends widths that divide by 4, so 854 × 480 goes out
+  as 852 × 480.
+- Stop streaming and recording before you change them.
 
 ## Preview
 
-Click a layer to choose it, drag it to move it.
+Click a source to choose it, drag it to move it.
 
 - **Corners** resize it in shape; hold **Shift** to stretch it. **Edges** stretch it.
 - It lines up with the edges and the middle of the canvas; hold **Alt** to
   place it freely.
 - Arrow keys move it by 1 pixel, with **Shift** by 10.
-- Turned or mirrored layers can be moved here, and resized with the numbers
+- Turned or mirrored sources can be moved here, and resized with the numbers
   in Pro mode.
 - **Fit to canvas** in the properties makes it fill the canvas again.
 

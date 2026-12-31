@@ -272,6 +272,7 @@ impl Inner {
         }
         self.scene = scene;
         self.program_keys = keys;
+        self.program = Some(program.clone());
         self.pace.sounding = crate::pace::sounding(program);
         self.pace.heard = crate::pace::heard(program);
         if self.pace.heard {
@@ -279,6 +280,23 @@ impl Inner {
         }
         self.release_unused();
         result
+    }
+
+    /// After a change of canvas: sources that fit it, and plain colours, which
+    /// are as big as the canvas, are made for the new size.
+    pub(crate) fn lay_out_again(&mut self) {
+        let colours: Vec<String> = self.cache.keys().filter(|k| k.starts_with(r#"[{"kind":"colorFill""#)).cloned().collect();
+        for key in colours {
+            if let Some(src) = self.cache.remove(&key) {
+                // Under a name nobody asks for: released once the new scene is there.
+                self.cache.insert(format!("{key} (old canvas)"), src);
+            }
+        }
+        if let Some(program) = self.program.clone()
+            && let Err(e) = self.show_program(&program, false)
+        {
+            tracing::warn!(error = %e, "part of the scene isn't there after the change of canvas");
+        }
     }
 
     // -------------------------------------------------------- studio mode

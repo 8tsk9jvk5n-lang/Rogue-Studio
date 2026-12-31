@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { windowLabel } from "../features/studio/SceneEditor";
+import { windowLabel } from "../features/studio/sourceKinds";
 import type { MemoryBackendOptions } from "../test/memoryBackend";
 import { renderApp } from "../test/render";
 
@@ -12,7 +12,7 @@ async function addSource(opts: MemoryBackendOptions = WINDOWS_PC) {
   await screen.findByRole("heading", { name: "Overview", level: 1 });
   await r.user.click(nav().getByRole("button", { name: /Studio/ }));
   await r.user.click(await screen.findByRole("button", { name: "Add source" }));
-  const dialog = within(await screen.findByRole("dialog", { name: "Add source" }));
+  const dialog = within(await screen.findByRole("dialog"));
   return { ...r, dialog };
 }
 
@@ -30,15 +30,14 @@ describe("window ids", () => {
 describe("capture sources", () => {
   it("marks game capture and application audio as Windows-only elsewhere", async () => {
     const { dialog } = await addSource({ engineReady: true });
-    const game = dialog.getByRole("option", { name: "Game capture (Windows only)" }) as HTMLOptionElement;
-    expect(game.disabled).toBe(true);
-    expect((dialog.getByRole("option", { name: "Application audio (Windows 10 or later)" }) as HTMLOptionElement).disabled).toBe(true);
-    expect((dialog.getByRole("option", { name: "Window capture" }) as HTMLOptionElement).disabled).toBe(false);
+    expect(dialog.getByRole("button", { name: "Game capture (Windows only)" })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "Application audio (Windows 10 or later)" })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "Window capture" })).toBeEnabled();
   });
 
   it("adds game capture for any fullscreen game", async () => {
     const { user, dialog, db } = await addSource();
-    await user.selectOptions(dialog.getByLabelText("Type"), "gameCapture");
+    await user.click(dialog.getByRole("button", { name: "Game capture" }));
     expect(dialog.getByRole("radio", { name: "Any fullscreen game" })).toHaveAttribute("aria-checked", "true");
     await user.click(dialog.getByRole("button", { name: "Add" }));
     await waitFor(() => expect(lastItem(db).source).toEqual({ kind: "gameCapture", window: null, captureCursor: false }));
@@ -47,7 +46,7 @@ describe("capture sources", () => {
 
   it("adds game capture for one game, named after it", async () => {
     const { user, dialog, db } = await addSource();
-    await user.selectOptions(dialog.getByLabelText("Type"), "gameCapture");
+    await user.click(dialog.getByRole("button", { name: "Game capture" }));
     await user.click(dialog.getByRole("radio", { name: "A specific game" }));
     await user.click(dialog.getByRole("button", { name: "Add" }));
     expect(await dialog.findByRole("alert")).toHaveTextContent("Choose a window.");
@@ -63,7 +62,7 @@ describe("capture sources", () => {
 
   it("adds window capture with the cursor on by default, and refreshes the list", async () => {
     const { user, dialog, db } = await addSource();
-    await user.selectOptions(dialog.getByLabelText("Type"), "windowCapture");
+    await user.click(dialog.getByRole("button", { name: "Window capture" }));
     expect(dialog.getByLabelText("Capture the mouse cursor")).toBeChecked();
     db.windows.push({ id: "OBS-free:Qt:stream.exe", name: "[stream.exe]: Notes", kind: "window", isDefault: false });
     await user.click(dialog.getByRole("button", { name: "Refresh window list" }));
@@ -78,14 +77,14 @@ describe("capture sources", () => {
     await screen.findByRole("heading", { name: "Overview", level: 1 });
     await r.user.click(nav().getByRole("button", { name: /Studio/ }));
     await r.user.click(await screen.findByRole("button", { name: "Add source" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Add source" }));
-    await r.user.selectOptions(dialog.getByLabelText("Type"), "windowCapture");
+    const dialog = within(await screen.findByRole("dialog"));
+    await r.user.click(dialog.getByRole("button", { name: "Window capture" }));
     expect(await dialog.findByText(/No windows found/)).toBeInTheDocument();
   });
 
   it("adds one application's audio and shows it in the mixer", async () => {
     const { user, dialog, db } = await addSource();
-    await user.selectOptions(dialog.getByLabelText("Type"), "applicationAudio");
+    await user.click(dialog.getByRole("button", { name: "Application audio" }));
     await user.selectOptions(await dialog.findByLabelText("Application"), "Spotify Premium:Chrome_WidgetWin_0:Spotify.exe");
     await user.click(dialog.getByRole("button", { name: "Add" }));
     await waitFor(() => expect(lastItem(db).source).toEqual({ kind: "applicationAudio", window: "Spotify Premium:Chrome_WidgetWin_0:Spotify.exe" }));

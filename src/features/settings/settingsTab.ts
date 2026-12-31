@@ -10,11 +10,12 @@ export function requestSettingsTab(tab: string) {
   }
 }
 
-/** The tab asked for before Settings opened, once. */
-export function takeSettingsTab(): string | null {
-  const t = requested;
+/** The tab asked for before Settings opened. Reading it changes nothing, so a page may start twice. */
+export const requestedSettingsTab = () => requested;
+
+/** Settings is open now: the next time it opens as usual. */
+export function clearSettingsTab() {
   requested = null;
-  return t;
 }
 
 /** Called by an open Settings page; returns the unsubscribe function. */

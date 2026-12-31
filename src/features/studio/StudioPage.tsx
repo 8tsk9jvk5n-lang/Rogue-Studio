@@ -1,7 +1,7 @@
 import { Camera, Mic, Monitor } from "lucide-react";
 import { useState } from "react";
 import { useReadyApp } from "../../app/AppContext";
-import { Badge, Button, Card, Notice, PageHeader } from "../../components/ui";
+import { Badge, Button, Card } from "../../components/ui";
 import { toBackendError } from "../../lib/backend";
 import type { Device, DeviceKind, EngineCapabilities } from "../../lib/types";
 import { SceneEditor } from "./SceneEditor";
@@ -44,22 +44,10 @@ export function StudioPage() {
   }
 
   return (
-    <div>
-      <PageHeader
-        title="Studio"
-        description="Build scenes from your display, camera, microphone and images. The active scene is what you stream. The preview shows exactly what goes out."
-      />
-      {engine.state === "initializing" && (
-        <Notice title="Starting the media engine…" className="mb-4">This usually takes a few seconds.</Notice>
-      )}
-      {(engine.state === "notInstalled" || engine.state === "failed") && (
-        <Notice tone="warning" title="The media engine is not available" className="mb-4">
-          {engine.state === "notInstalled" ? engine.reason : engine.message} Rogue Studio will not show a pretend preview or invented device list
-          in the meantime.
-        </Notice>
-      )}
+    <>
       <SceneEditor />
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <h2 className="mt-8 mb-3 text-sm font-semibold">Test stream and checks</h2>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {engine.state === "ready" && engine.capabilities.rtmpOutput && <TestStreamCard />}
         <Card title="Device discovery" description="Asks the media engine for real devices on this computer.">
           <ul className="space-y-3">
@@ -112,6 +100,6 @@ export function StudioPage() {
           )}
         </Card>
       </div>
-    </div>
+    </>
   );
 }

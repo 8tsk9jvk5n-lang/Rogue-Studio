@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReadyApp } from "../../app/AppContext";
-import { Card } from "../../components/ui";
 import { toBackendError } from "../../lib/backend";
 
 /** Wait before asking again when no picture came. */
@@ -81,18 +80,22 @@ export function PreviewPanel({ feed = "program", title = "Program preview", comp
 
   const shape = canvas ? canvas.width / canvas.height : 16 / 9;
   return (
-    <Card title={title} description={ready && !compact ? "What viewers see, about 10 frames per second." : undefined}>
-      <div className="relative mx-auto max-w-full" style={{ aspectRatio: shape, width: `calc(70vh * ${shape})` }}>
-        <div className="absolute inset-0 overflow-hidden rounded-md bg-black outline outline-1 outline-line">
-          {ready && <img ref={img} alt={title} className={hasFrame ? "h-full w-full object-contain" : "h-full w-full object-contain opacity-0"} />}
-          {!hasFrame && (
-            <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted">
-              {error ?? (ready ? "Waiting for the first frame…" : "The preview appears when the media engine is running.")}
-            </p>
-          )}
+    <figure className="flex h-full min-h-0 min-w-0 flex-col">
+      {compact && <figcaption className="pb-1 text-center text-xs text-muted">{title}</figcaption>}
+      {/* As big as fits here, in the shape of the canvas. */}
+      <div className="flex min-h-0 flex-1 items-center justify-center" style={{ containerType: "size" }}>
+        <div className="relative" style={{ aspectRatio: shape, width: `min(100cqw, calc(100cqh * ${shape}))` }}>
+          <div className="absolute inset-0 overflow-hidden rounded bg-black outline outline-1 outline-line">
+            {ready && <img ref={img} alt={title} className={hasFrame ? "h-full w-full object-contain" : "h-full w-full object-contain opacity-0"} />}
+            {!hasFrame && (
+              <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted">
+                {error ?? (ready ? "Waiting for the first frame…" : "The preview appears when the media engine is running.")}
+              </p>
+            )}
+          </div>
+          {children}
         </div>
-        {children}
       </div>
-    </Card>
+    </figure>
   );
 }

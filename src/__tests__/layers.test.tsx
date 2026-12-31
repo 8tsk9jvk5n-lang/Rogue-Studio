@@ -1,7 +1,7 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { fileTitle } from "../features/studio/FileField";
-import { boxOf, contains, isUpright, moved, resized, unfit } from "../features/studio/geometry";
+import { boxOf, centred, contains, isUpright, moved, originalSize, resized, unfit } from "../features/studio/geometry";
 import { blocks, drop, freeFolderName, intoNewFolder, step } from "../features/studio/layers";
 import type { PlacedLayer, Transform } from "../lib/types";
 import { renderApp } from "../test/render";
@@ -73,6 +73,13 @@ describe("places in the preview", () => {
     expect([isUpright(free), isUpright(turned), isUpright(mirrored)]).toEqual([true, false, false]);
   });
 
+  it("puts a layer in the middle, also a turned one, and at its own size", () => {
+    expect(centred(free, size, canvas)).toMatchObject({ x: 710, y: 415, scaleX: 0.5 });
+    expect(originalSize(fit, size, canvas)).toMatchObject({ fit: false, x: 460, y: 290, scaleX: 1, scaleY: 1 });
+    const turned = centred({ ...free, rotation: 90 }, size, canvas);
+    expect([turned.x, turned.y].map(Math.round)).toEqual([1085, 290]);
+  });
+
   it("moves, and lines up with the canvas when close", () => {
     expect(moved(free, size, canvas, 30, -50, 0).transform).toMatchObject({ x: 130, y: 150, scaleX: 0.5 });
     const near = moved(free, size, canvas, -96, 0, 10);
@@ -106,31 +113,38 @@ describe("files", () => {
     expect(fileTitle("/home/you/intro.mp4")).toBe("intro");
   });
 
-  it("chooses an image with the button, and another one later", async () => {
+  it("adds the chosen images at once, and swaps one for another later", async () => {
     const { user, db, items } = await openStudio();
     await user.click(screen.getByRole("button", { name: "Add source" }));
-    const dialog = within(screen.getByRole("dialog", { name: "Add source" }));
-    await user.selectOptions(dialog.getByLabelText("Type"), "image");
-    await user.click(dialog.getByRole("button", { name: "Add" }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent("Choose an image first.");
-    db.overlays.nextPick = "/pictures/logo.png";
-    await user.click(dialog.getByRole("button", { name: "Choose image file" }));
-    await waitFor(() => expect(dialog.getByLabelText("Image file")).toHaveValue("/pictures/logo.png"));
-    await user.click(dialog.getByRole("button", { name: "Add" }));
-    await waitFor(() => expect(items().at(-1)).toMatchObject({ name: "logo", source: { kind: "image", path: "/pictures/logo.png" } }));
+    db.overlays.nextPick = "/pictures/frame.png|/pictures/logo.png";
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Image" }));
+    await waitFor(() => expect(items().map((i) => i.name)).toEqual(["Display capture", "Microphone", "frame", "logo"]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(items().at(-1)?.source).toEqual({ kind: "image", path: "/pictures/logo.png" });
     db.overlays.nextPick = "/pictures/other.png";
     await user.click(await screen.findByRole("button", { name: "Choose image file" }));
     await waitFor(() => expect(items().at(-1)?.source).toEqual({ kind: "image", path: "/pictures/other.png" }));
   });
 
   it("changes nothing when choosing is cancelled", async () => {
-    const { user, db } = await openStudio();
+    const { user, db, items } = await openStudio();
     await user.click(screen.getByRole("button", { name: "Add source" }));
-    const dialog = within(screen.getByRole("dialog", { name: "Add source" }));
-    await user.selectOptions(dialog.getByLabelText("Type"), "mediaFile");
     db.overlays.nextPick = null;
-    await user.click(dialog.getByRole("button", { name: "Choose media file" }));
-    expect(dialog.getByLabelText("Media file")).toHaveValue("");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Video or sound" }));
+    expect(screen.getByRole("dialog", { name: "What do you want to add?" })).toBeInTheDocument();
+    expect(items()).toHaveLength(2);
+  });
+
+  it("takes files dropped on the window, and says which ones it can't use", async () => {
+    const { db, items } = await openStudio();
+    await waitFor(() => expect(db.fileDrop).not.toBeNull());
+    act(() => db.fileDrop!({ type: "over" }));
+    expect(screen.getByText("Drop images, videos or sounds here")).toBeInTheDocument();
+    act(() => db.fileDrop!({ type: "drop", paths: ["/a/Intro.MP4", "/a/letter.docx", "/a/cat.gif"] }));
+    await waitFor(() => expect(items()).toHaveLength(4));
+    expect(items().slice(2).map((i) => [i.name, i.source.kind])).toEqual([["Intro", "mediaFile"], ["cat", "image"]]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("letter.docx");
+    expect(screen.queryByText("Drop images, videos or sounds here")).toBeNull();
   });
 });
 
@@ -149,7 +163,7 @@ describe("layer list", () => {
     await waitFor(() => expect(items()[1].locked).toBe(true));
     await user.click(screen.getByRole("button", { name: "Close folder Sound" }));
     expect(layers().queryByText("Microphone")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Remove folder, keep its layers" }));
+    await user.click(screen.getByRole("button", { name: "Remove folder, keep its sources" }));
     await waitFor(() => expect(items().map((i) => [i.id, i.folder])).toEqual([["i1", null], ["i2", null]]));
   });
 
@@ -183,5 +197,59 @@ describe("preview", () => {
     fireEvent.pointerMove(window, { clientX: 900, clientY: 900 });
     fireEvent.pointerUp(window);
     expect(items()[0].transform.x).toBe(210);
+  });
+});
+
+describe("right mouse button", () => {
+  const menu = () => within(screen.getByRole("menu"));
+
+  it("hides, sizes, duplicates, reorders and removes a source", async () => {
+    const { user, items } = await openStudio();
+    const open = async (name: string) => user.pointer({ keys: "[MouseRight]", target: layers().getByText(name) });
+    await waitFor(() => expect(screen.getByRole("application", { name: "Move layers" })).toBeInTheDocument());
+    await open("Display capture");
+    await user.click(menu().getByRole("menuitem", { name: "Original size" }));
+    await waitFor(() => expect(items()[0].transform).toMatchObject({ fit: false, scaleX: 1, x: 460, y: 290 }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    await open("Display capture");
+    await user.click(menu().getByRole("menuitem", { name: "Duplicate" }));
+    await waitFor(() => expect(items().at(-1)).toMatchObject({ name: "Display capture copy", transform: { x: 460 } }));
+    await open("Display capture copy");
+    await user.click(menu().getByRole("menuitem", { name: "Send to the back" }));
+    await waitFor(() => expect(items()[0].name).toBe("Display capture copy"));
+    await open("Display capture copy");
+    await user.click(menu().getByRole("menuitem", { name: "Hide" }));
+    await waitFor(() => expect(items()[0].visible).toBe(false));
+    await open("Display capture copy");
+    await user.click(menu().getByRole("menuitem", { name: "Remove…" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(items()).toHaveLength(2));
+  });
+
+  it("renames from the menu; Escape closes the menu", async () => {
+    const { user, items } = await openStudio();
+    await user.pointer({ keys: "[MouseRight]", target: layers().getByText("Microphone") });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    await user.pointer({ keys: "[MouseRight]", target: layers().getByText("Microphone") });
+    await user.click(menu().getByRole("menuitem", { name: "Rename" }));
+    await user.type(screen.getByLabelText("New name for Microphone"), "{Control>}a{/Control}Voice{Enter}");
+    await waitFor(() => expect(items()[1].name).toBe("Voice"));
+  });
+});
+
+describe("the boxes under the preview", () => {
+  it("mutes from the mixer, and records and streams from the controls", async () => {
+    const { user, items } = await openStudio();
+    await user.click(within(screen.getByRole("region", { name: "Audio mixer" })).getByRole("button", { name: "Mute Microphone" }));
+    await waitFor(() => expect(items()[1].audio.muted).toBe(true));
+    const controls = within(screen.getByRole("region", { name: "Controls" }));
+    await user.click(controls.getByRole("button", { name: "Start recording" }));
+    expect(await controls.findByRole("button", { name: "Finish recording" })).toBeInTheDocument();
+    // The top bar knows too.
+    expect(screen.getByRole("button", { name: "Stop recording" })).toBeInTheDocument();
+    await user.click(controls.getByRole("button", { name: "Finish recording" }));
+    await user.click(await controls.findByRole("button", { name: "Set up streaming" }));
+    expect(await screen.findByRole("heading", { name: "Destinations", level: 1 })).toBeInTheDocument();
   });
 });

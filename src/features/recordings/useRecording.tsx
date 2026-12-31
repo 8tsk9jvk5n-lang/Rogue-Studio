@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { toBackendError } from "../../lib/backend";
 import type { RecordingStats } from "../../lib/types";
 import { whileVisible } from "../../lib/visible";
 
-/** Recording state with start/stop; polls once a second while recording. */
-export function useRecording(onChange?: () => void) {
+function useRecordingState() {
   const { backend, engine } = useReadyApp();
   const [stats, setStats] = useState<RecordingStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Goes up when a recording starts or ends, for lists of recordings.
+  const [changes, setChanges] = useState(0);
+  const changed = useCallback(() => setChanges((n) => n + 1), []);
   const recording = stats?.state === "recording";
 
   useEffect(() => {
@@ -26,12 +28,12 @@ export function useRecording(onChange?: () => void) {
           setStats(s);
           if (s.state === "stopped") {
             setError(s.error ?? "Recording stopped unexpectedly.");
-            onChange?.();
+            changed();
           }
         })
         .catch(() => {});
     }, 1000);
-  }, [recording, backend, onChange]);
+  }, [recording, backend, changed]);
 
   const start = useCallback(async () => {
     setBusy(true);
@@ -40,13 +42,13 @@ export function useRecording(onChange?: () => void) {
       const r = await backend.startRecording();
       setWarning(r.warning);
       setStats(await backend.getRecordingStatus());
-      onChange?.();
+      changed();
     } catch (e) {
       setError(toBackendError(e).message);
     } finally {
       setBusy(false);
     }
-  }, [backend, onChange]);
+  }, [backend, changed]);
 
   const stop = useCallback(async () => {
     setBusy(true);
@@ -54,15 +56,35 @@ export function useRecording(onChange?: () => void) {
       await backend.stopRecording();
       setStats(await backend.getRecordingStatus());
       setWarning(null);
-      onChange?.();
+      changed();
     } catch (e) {
       setError(toBackendError(e).message);
     } finally {
       setBusy(false);
     }
-  }, [backend, onChange]);
+  }, [backend, changed]);
 
-  return { stats, recording, error, warning, busy, start, stop, ready: engine.state === "ready" && engine.capabilities.recording };
+  return { changes, stats, recording, error, warning, busy, start, stop, ready: engine.state === "ready" && engine.capabilities.recording };
+}
+
+const Ctx = createContext<ReturnType<typeof useRecordingState> | null>(null);
+
+/** One recording state for the whole window; polls once a second while recording. */
+export function RecordingProvider({ children }: { children: ReactNode }) {
+  return <Ctx.Provider value={useRecordingState()}>{children}</Ctx.Provider>;
+}
+
+/** Recording with start and stop. `onChange` runs when a recording starts or ends. */
+export function useRecording(onChange?: () => void) {
+  const rec = useContext(Ctx);
+  if (!rec) throw new Error("useRecording outside RecordingProvider");
+  const seen = useRef(rec.changes);
+  useEffect(() => {
+    if (seen.current === rec.changes) return;
+    seen.current = rec.changes;
+    onChange?.();
+  }, [rec.changes, onChange]);
+  return rec;
 }
 
 export function formatDuration(ms: number) {

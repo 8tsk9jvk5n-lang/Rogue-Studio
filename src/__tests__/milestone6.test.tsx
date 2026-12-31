@@ -216,8 +216,8 @@ describe("overlays in Studio", () => {
     await createOverlay(r, "Stream overlay");
     await r.user.click(nav().getByRole("button", { name: /Studio/ }));
     await r.user.click(await screen.findByRole("button", { name: "Add source" }));
-    const dlg = within(await screen.findByRole("dialog", { name: "Add source" }));
-    await r.user.selectOptions(dlg.getByLabelText("Type"), "overlay");
+    const dlg = within(await screen.findByRole("dialog"));
+    await r.user.click(dlg.getByRole("button", { name: "Overlay" }));
     expect(await dlg.findByLabelText("Overlay")).toHaveDisplayValue("Stream overlay (1920 × 1080)");
     await r.user.click(dlg.getByRole("button", { name: "Add" }));
     await waitFor(() => {
@@ -235,8 +235,8 @@ describe("overlays in Studio", () => {
     const r = await openOverlays();
     await r.user.click(nav().getByRole("button", { name: /Studio/ }));
     await r.user.click(await screen.findByRole("button", { name: "Add source" }));
-    const dlg = within(await screen.findByRole("dialog", { name: "Add source" }));
-    await r.user.selectOptions(dlg.getByLabelText("Type"), "overlay");
+    const dlg = within(await screen.findByRole("dialog"));
+    await r.user.click(dlg.getByRole("button", { name: "Overlay" }));
     expect(await dlg.findByText("No overlays yet")).toBeInTheDocument();
     await r.user.click(dlg.getByRole("button", { name: "Create one on the Overlays page" }));
     expect(await screen.findByRole("heading", { name: "Overlays", level: 1 })).toBeInTheDocument();

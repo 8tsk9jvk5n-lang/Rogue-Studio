@@ -4,8 +4,8 @@ Overlays are canvases of widgets drawn over your stream: chat, alerts, goals,
 countdowns and more. Make them on the **Overlays** page, then use them in two
 ways:
 
-- **In Rogue Studio:** Studio › Layers › Add › Overlay. The overlay fits the
-  canvas; move or resize it in the preview like any layer.
+- **In Rogue Studio:** Studio › Sources › + › Overlay. The overlay fits the
+  canvas; move or resize it in the preview like any source.
 - **In OBS, Meld, vMix or any app with a browser source:** copy the address
   under the editor and add a Browser source with it, at the overlay's size
   (shown next to the address). It works on this computer while Rogue Studio

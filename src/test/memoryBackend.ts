@@ -383,6 +383,7 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
       return e;
     })(),
     previewOn: false,
+    fileDrop: null as Parameters<import("../lib/backend").Backend["onFileDrop"]>[0] | null,
     exported: null as string | null,
     stream: null as null | { request: import("../lib/types").StartStreamRequest; polls: number },
     lastStream: null as null | import("../lib/types").StartStreamRequest,
@@ -1431,6 +1432,21 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     },
     async overlayClearAlerts() {
       db.overlays.cleared++;
+    },
+    async pickFiles() {
+      return db.overlays.nextPick ? db.overlays.nextPick.split("|") : [];
+    },
+    async pickFolder() {
+      return db.overlays.nextPick;
+    },
+    async listScreens() {
+      return [{ w: 3440, h: 1440, name: "screen 1" }];
+    },
+    onFileDrop(cb) {
+      db.fileDrop = cb;
+      return () => {
+        db.fileDrop = null;
+      };
     },
     async pickFile() {
       return db.overlays.nextPick;
