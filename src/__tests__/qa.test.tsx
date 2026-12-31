@@ -66,13 +66,13 @@ describe("the mixer", () => {
     db.mixer = [];
     const sources = JSON.stringify(db.collections);
     await user.click(dock().getByRole("button", { name: "Add sound" }));
-    const dlg = within(screen.getByRole("dialog"));
-    expect(dlg.getByRole("button", { name: "Add" })).toBeDisabled();
-    await user.click(await dlg.findByLabelText(/Game/));
-    await user.click(dlg.getByLabelText(/Music/));
-    await user.click(dlg.getByLabelText(/Voice Chat/));
-    await user.click(dlg.getByLabelText(/Voice Chat/));
-    await user.click(dlg.getByRole("button", { name: "Add 2 channels" }));
+    const item = (name: RegExp) => screen.findByRole("menuitemcheckbox", { name });
+    for (const name of [/Game/, /Music/, /Voice Chat/]) {
+      await user.click(await item(name));
+      await waitFor(async () => expect(await item(name)).toBeChecked());
+    }
+    // Another click takes it out again.
+    await user.click(await item(/Voice Chat/));
     await waitFor(() => expect(names()).toEqual(["Game (Wave Link)", "Music (Wave Link)"]));
     expect(JSON.stringify(db.collections)).toBe(sources);
     expect(within(screen.getByRole("list", { name: "Layers" })).queryByText(/Wave Link/)).toBeNull();
@@ -81,7 +81,9 @@ describe("the mixer", () => {
     await user.click(screen.getByRole("button", { name: "Add scene" }));
     expect(await dock().findByRole("slider", { name: "Game (Wave Link) volume" })).toBeInTheDocument();
     await user.click(dock().getByRole("button", { name: "Add sound" }));
-    expect(await within(screen.getByRole("dialog")).findByLabelText(/Game/)).toBeDisabled();
+    expect(await item(/Game/)).toBeChecked();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("mutes, removes and puts back a channel with its volume", async () => {
@@ -112,8 +114,7 @@ describe("the mixer", () => {
   it("shows sound once when it's in the mixer and in the scene, and says so", async () => {
     const { user, dock, names } = await studio();
     await user.click(dock().getByRole("button", { name: "Add sound" }));
-    await user.click(await within(screen.getByRole("dialog")).findByLabelText(/^Microphone/));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /^Standard microphone/ }));
     await waitFor(() => expect(names()).toEqual(["Microphone"]));
     expect(dock().getAllByRole("slider")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Add source" }));
@@ -128,8 +129,7 @@ describe("the mixer", () => {
     db.outputs = ["Music (Wave Link)"];
     await user.click(nav().getByRole("button", { name: "Audio" }));
     await user.click(await screen.findByRole("button", { name: "Add sound" }));
-    await user.click(await within(screen.getByRole("dialog")).findByLabelText(/Music/));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /Music/ }));
     await user.click(await screen.findByRole("button", { name: "Remove Music (Wave Link) from the mixer" }));
     await waitFor(() => expect(db.mixer).toEqual([]));
   });
@@ -165,5 +165,59 @@ describe("overlay editor", () => {
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
     await user.click(nav().getByRole("button", { name: "Studio" }));
     await waitFor(() => expect(db.overlays.list[0].name).toBe("Renamed"));
+  });
+});
+
+describe("the sound check before going live", () => {
+  const ready = async (change: (db: ReturnType<typeof renderApp>["db"]) => void) => {
+    localStorage.clear();
+    const r = renderApp({ engineReady: true });
+    await screen.findByRole("heading", { name: "Overview", level: 1 });
+    await r.user.click(nav().getByRole("button", { name: "Destinations" }));
+    await r.user.click(await screen.findByRole("button", { name: "Add destination" }));
+    const dlg = within(screen.getByRole("dialog"));
+    await r.user.type(dlg.getByLabelText("Stream key"), "key");
+    await r.user.click(dlg.getByRole("button", { name: "Add destination" }));
+    change(r.db);
+    const go = async () => r.user.click(await within(screen.getByRole("banner")).findByRole("button", { name: "Go Live" }));
+    return { ...r, go, scene: () => r.db.collections[0].scenes[0] };
+  };
+
+  it("goes live at once when the microphone hears something", async () => {
+    const { db, go } = await ready(() => {});
+    await go();
+    await waitFor(() => expect(db.live.size).toBe(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("stops for a silent microphone, and notices when it works", async () => {
+    const { user, db, go } = await ready((d) => (d.silent = true));
+    await go();
+    expect(await screen.findByText("Your microphone hears nothing", undefined, { timeout: 4000 })).toBeInTheDocument();
+    expect(db.live.size).toBe(0);
+    db.silent = false;
+    expect(await screen.findByText("Your microphone works")).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Go live" }));
+    await waitFor(() => expect(db.live.size).toBe(1));
+  });
+
+  it("points out a muted microphone, and can be told not to", async () => {
+    const { user, db, go } = await ready((d) => d.collections[0].scenes[0].items.forEach((i) => (i.audio.muted = true)));
+    await go();
+    expect(await screen.findByText("Your microphone is off")).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Don't ask this again"));
+    await user.click(screen.getByRole("button", { name: "Go live anyway" }));
+    await waitFor(() => expect(db.live.size).toBe(1));
+    expect(localStorage.getItem("sound-check-skip-muted")).toBe("1");
+  });
+
+  it("points out a stream without sound and leads to the mixer", async () => {
+    const { user, db, go } = await ready((d) => (d.collections[0].scenes[0].items = []));
+    await go();
+    expect(await screen.findByText("Your stream has no sound")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Don't ask this again")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open the mixer" }));
+    expect(await screen.findByRole("heading", { name: "Audio", level: 1 })).toBeInTheDocument();
+    expect(db.live.size).toBe(0);
   });
 });

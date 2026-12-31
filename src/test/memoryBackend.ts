@@ -300,6 +300,8 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     /** What was opened outside the program. */
     opened: [] as string[],
     mixer: [] as SceneItem[],
+    /** No device gives sound. */
+    silent: false,
     /** Channels of a sound program, next to the standard output. */
     outputs: [] as string[],
     /** Ids of layers whose file is gone. */
@@ -596,8 +598,8 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     },
     async getAudioLevels() {
       const sc = coll().scenes.find((x) => x.id === db.settings.activeSceneId)!;
-      return sc.items
-        .filter((i) => ["microphone", "desktopAudio", "mediaFile"].includes(i.source.kind))
+      return [...db.mixer, ...sc.items]
+        .filter((i) => !db.silent && ["microphone", "desktopAudio", "mediaFile"].includes(i.source.kind))
         .map((i) => ({ id: i.id, muted: i.audio.muted, peakDb: [-12 + i.audio.volumeDb, -14 + i.audio.volumeDb], magnitudeDb: [-20 + i.audio.volumeDb, -22 + i.audio.volumeDb] }));
     },
     async setPreview(enabled) {

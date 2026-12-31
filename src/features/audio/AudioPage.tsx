@@ -1,10 +1,10 @@
 import { Mic, Music, Plus, Trash2, Volume2, VolumeX } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { Badge, Button, Card, Notice, PageHeader, Select, Spinner, cx } from "../../components/ui";
 import { toBackendError } from "../../lib/backend";
 import type { AudioProps, Monitoring, SceneItem, ScenesState } from "../../lib/types";
-import { AddSoundDialog, keyOf } from "./AddSoundDialog";
+import { AddSoundMenu, keyOf } from "./AddSoundMenu";
 import { hasAudio, Levels, Meter, METER_FLOOR, Peak, useLevels, useVolume, volumeText } from "./meters";
 
 function ChannelStrip({ item, levels, onChange, isPro, onRemove }: { item: SceneItem; levels: Levels; onChange: (a: AudioProps) => void; isPro: boolean; /** Only for a channel that isn't a source. */ onRemove?: () => void }) {
@@ -107,6 +107,9 @@ export function AudioPage() {
   const inMixer = new Set(mixer.map((c) => keyOf(c.source)));
   const items = [...mixer, ...(scene?.items.filter((i) => hasAudio(i) && !inMixer.has(keyOf(i.source))) ?? [])];
   const [adding, setAdding] = useState(false);
+  const plus = useRef<HTMLSpanElement>(null);
+  const close = useCallback(() => setAdding(false), []);
+  const remove = (c: SceneItem) => void backend.removeSceneItem(c.id).then(setSt).catch((e) => setError(toBackendError(e).message));
   const levels = useLevels(items.length > 0);
 
 
@@ -115,9 +118,9 @@ export function AudioPage() {
       <PageHeader
         title="Audio"
         description="The sound of all scenes, and of the scene that's open. Meters show each source's level after its volume; a muted source keeps its meter so you can check it is working."
-        actions={<Button variant="primary" icon={<Plus className="size-4" />} disabled={engine.state !== "ready"} onClick={() => setAdding(true)}>Add sound</Button>}
+        actions={<span ref={plus}><Button variant="primary" icon={<Plus className="size-4" />} disabled={engine.state !== "ready"} onClick={() => setAdding(!adding)}>Add sound</Button></span>}
       />
-      <AddSoundDialog open={adding} mixer={mixer} onClose={() => setAdding(false)} onAdded={setSt} />
+      <AddSoundMenu anchor={adding ? plus : null} mixer={mixer} onClose={close} onAdded={setSt} onRemove={remove} />
       {engine.state !== "ready" && (
         <Notice tone="warning" title="Meters need the media engine" className="mb-4">
           Volume and mute settings are saved and apply as soon as the engine runs.
@@ -137,7 +140,7 @@ export function AudioPage() {
                 item={item}
                 levels={levels}
                 isPro={isPro}
-                onRemove={mixer.some((c) => c.id === item.id) ? () => void backend.removeSceneItem(item.id).then(setSt).catch((e) => setError(toBackendError(e).message)) : undefined}
+                onRemove={mixer.some((c) => c.id === item.id) ? () => remove(item) : undefined}
                 onChange={(audio) => backend.updateSceneItem(item.id, { audio }).then(setSt).catch((e) => setError(toBackendError(e).message))}
               />
             ))}

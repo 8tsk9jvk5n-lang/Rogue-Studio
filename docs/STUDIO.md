@@ -33,11 +33,14 @@ would see it empty.
 
 - **+** under **Audio mixer** shows everything on your computer that can make
   sound: outputs, also the channels of Wave Link or Voicemeeter, microphones,
-  and on Windows single programs. Tick what you want and choose **Add**.
+  and on Windows single programs. Click what you want; click again to take it out.
 - These channels play in every scene, and aren't in your list of sources.
 - Click the name of a channel for its name, device and filters.
 - Want sound in one scene only? Add it with **+** under **Sources**.
 - Sound that's in the mixer and in a scene plays once.
+- Before you go live, Rogue Studio looks if there's sound and if your
+  microphone hears anything. If not, it says so and you choose. A workflow or
+  a Stream Deck key that goes live doesn't wait for this.
 - A mix that has the other channels in it makes them sound twice. Add the mix,
   or the channels, not both.
 

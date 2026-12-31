@@ -29,7 +29,7 @@ import { Button, Dialog, Field, Notice, Select, Spinner, TextInput } from "../..
 import { Menu, type MenuAt, type MenuItem } from "../../components/ui/Menu";
 import { toBackendError } from "../../lib/backend";
 import type { PlacedLayer, SceneItem, ScenesState, SourceSpec, Transform } from "../../lib/types";
-import { keyOf } from "../audio/AddSoundDialog";
+import { keyOf } from "../audio/AddSoundMenu";
 import { useGoLive } from "../live/goLive";
 import { useRecording } from "../recordings/useRecording";
 import { AddSourceDialog } from "./AddSourceDialog";

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { toBackendError } from "../../lib/backend";
+import { checkSound, skipped, SoundCheckDialog, type SoundProblem } from "./soundCheck";
 import type { Destination, LiveStatus, PlatformInfo } from "../../lib/types";
 import { whileVisible } from "../../lib/visible";
 
@@ -56,9 +57,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     }, 1000);
   }, [polling, backend]);
 
-  const goLive = useCallback(
+  const [asking, setAsking] = useState<{ problem: SoundProblem; ids?: string[] } | null>(null);
+  const start = useCallback(
     async (ids?: string[]) => {
-      if (engine.state !== "ready") return;
       setBusy(true);
       setError(null);
       try {
@@ -71,7 +72,22 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [backend, engine.state],
+    [backend],
+  );
+  const onAir = !!status?.destinations.some((d) => running(d.stats.state));
+  const goLive = useCallback(
+    async (ids?: string[]) => {
+      if (engine.state !== "ready") return;
+      // Adding a place while on air: the sound was looked at already.
+      if (!onAir) {
+        setBusy(true);
+        const problem = await checkSound(backend);
+        setBusy(false);
+        if (problem && !skipped(problem.kind)) return setAsking({ problem, ids });
+      }
+      await start(ids);
+    },
+    [backend, engine.state, onAir, start],
   );
 
   const endLive = useCallback(
@@ -93,7 +109,20 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     () => ({ status, destinations, platforms, busy, error, failures, setDestinations, goLive, endLive, clearMessages: () => (setError(null), setFailures([])) }),
     [status, destinations, platforms, busy, error, failures, goLive, endLive],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  const closeCheck = useCallback(() => setAsking(null), []);
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      <SoundCheckDialog
+        problem={asking?.problem ?? null}
+        onClose={closeCheck}
+        onGo={() => {
+          setAsking(null);
+          void start(asking?.ids);
+        }}
+      />
+    </Ctx.Provider>
+  );
 }
 
 export function useLive(): LiveApi {

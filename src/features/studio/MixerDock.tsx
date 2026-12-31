@@ -1,10 +1,10 @@
 import { Plus, SlidersHorizontal, Trash2, Volume2, VolumeX } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { Button, cx } from "../../components/ui";
 import { toBackendError } from "../../lib/backend";
 import type { AudioProps, SceneItem, ScenesState } from "../../lib/types";
-import { AddSoundDialog, keyOf } from "../audio/AddSoundDialog";
+import { AddSoundMenu, keyOf } from "../audio/AddSoundMenu";
 import { hasAudio, type Levels, Meter, METER_FLOOR, useLevels, useVolume, volumeText } from "../audio/meters";
 import { Dock, IconButton } from "./Dock";
 
@@ -67,6 +67,8 @@ export function MixerDock({ items, mixer, picked, onChange, onAdded, onPick, onR
 }) {
   const { backend, navigate, engine } = useReadyApp();
   const [adding, setAdding] = useState(false);
+  const plus = useRef<HTMLSpanElement>(null);
+  const close = useCallback(() => setAdding(false), []);
   const inMixer = new Set(mixer.map((c) => keyOf(c.source)));
   const own = items.filter((i) => hasAudio(i) && !inMixer.has(keyOf(i.source)));
   const levels = useLevels(mixer.length + own.length > 0);
@@ -77,13 +79,15 @@ export function MixerDock({ items, mixer, picked, onChange, onAdded, onPick, onR
       title="Audio mixer"
       tools={
         <>
-          <IconButton label="Add sound" strong disabled={engine.state !== "ready"} onClick={() => setAdding(true)}><Plus className="size-4" /></IconButton>
+          <span ref={plus} className="flex">
+            <IconButton label="Add sound" strong disabled={engine.state !== "ready"} onClick={() => setAdding(!adding)}><Plus className="size-4" /></IconButton>
+          </span>
           <span className="flex-1" />
           <IconButton label="Open the big mixer" onClick={() => navigate("audio")}><SlidersHorizontal className="size-4" /></IconButton>
         </>
       }
     >
-      <AddSoundDialog open={adding} mixer={mixer} onClose={() => setAdding(false)} onAdded={onAdded} />
+      <AddSoundMenu anchor={adding ? plus : null} mixer={mixer} onClose={close} onAdded={onAdded} onRemove={onRemove} />
       {mixer.length + own.length === 0 ? (
         <div className="space-y-2 p-2 text-xs text-muted">
           <p>There's no sound: viewers would hear nothing.</p>
