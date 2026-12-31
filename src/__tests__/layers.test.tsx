@@ -221,8 +221,7 @@ describe("right mouse button", () => {
     await user.click(menu().getByRole("menuitem", { name: "Hide" }));
     await waitFor(() => expect(items()[0].visible).toBe(false));
     await open("Display capture copy");
-    await user.click(menu().getByRole("menuitem", { name: "Remove…" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await user.click(menu().getByRole("menuitem", { name: "Remove" }));
     await waitFor(() => expect(items()).toHaveLength(2));
   });
 

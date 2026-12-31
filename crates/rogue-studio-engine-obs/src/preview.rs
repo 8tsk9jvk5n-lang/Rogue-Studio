@@ -17,7 +17,7 @@ use rogue_studio_core::media::{PreviewFeed, PreviewFrame};
 
 use crate::ffi::{self, Api, Ptr};
 
-pub const PREVIEW_WIDTH: u32 = 640;
+pub const PREVIEW_SIDE: u32 = 960;
 /// Preview frames per second (approximate; a whole fraction of the canvas rate).
 pub const PREVIEW_FPS: u32 = 10;
 
@@ -74,10 +74,12 @@ pub struct Preview {
     worker: Option<JoinHandle<()>>,
 }
 
-/// Preview size for a given output size, keeping aspect ratio (even height).
-pub fn preview_size(output: (u32, u32)) -> (u32, u32) {
-    let h = ((PREVIEW_WIDTH as u64 * output.1 as u64 / output.0.max(1) as u64) as u32).max(2) & !1;
-    (PREVIEW_WIDTH, h)
+/// Preview size for a given output size, in its shape: the longest side is
+/// `PREVIEW_SIDE`, so a vertical picture costs as much as a wide one.
+pub fn preview_size((w, h): (u32, u32)) -> (u32, u32) {
+    let longest = w.max(h).max(1) as u64;
+    let side = |v: u32| ((PREVIEW_SIDE as u64 * v as u64 / longest) as u32).max(2) & !1;
+    (side(w), side(h))
 }
 
 unsafe extern "C" fn on_rendered(param: *mut c_void) {
@@ -275,9 +277,10 @@ mod tests {
 
     #[test]
     fn preview_keeps_aspect_ratio_with_even_height() {
-        assert_eq!(preview_size((1920, 1080)), (640, 360));
-        assert_eq!(preview_size((1280, 720)), (640, 360));
-        assert_eq!(preview_size((1080, 1920)), (640, 1136));
+        assert_eq!(preview_size((1920, 1080)), (960, 540));
+        assert_eq!(preview_size((1280, 720)), (960, 540));
+        assert_eq!(preview_size((1080, 1920)), (540, 960));
+        assert_eq!(preview_size((5120, 1440)), (960, 270));
         assert_eq!(preview_size((2560, 1080)).1 % 2, 0);
     }
 

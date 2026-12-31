@@ -56,6 +56,10 @@ describe("transitions and studio mode", () => {
   it("prepares a scene off air and transitions it to program", async () => {
     const { user, db } = await open(/Studio/);
     await user.click(await screen.findByRole("button", { name: "Add scene" }));
+    // A new scene opens at once; go back to the first.
+    await waitFor(() => expect(db.settings.activeSceneId).not.toBe("s1"));
+    await user.click(within(screen.getByRole("list", { name: "Scenes" })).getByText("Scene 1"));
+    await waitFor(() => expect(db.settings.activeSceneId).toBe("s1"));
     await user.click(screen.getByRole("switch", { name: "Studio mode" }));
     await waitFor(() => expect(db.studioScene).toBe("s1"));
     expect(screen.getByAltText(/Preview · Scene 1/)).toBeInTheDocument();

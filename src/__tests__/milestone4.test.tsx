@@ -74,11 +74,13 @@ describe("destinations", () => {
 });
 
 describe("going live", () => {
-  it("Go Live is disabled until a destination is switched on", async () => {
-    await setup([dest("d1", "Twitch", { enabled: false })]);
-    const live = screen.getByRole("button", { name: /Go Live/ });
-    expect(live).toBeDisabled();
+  it("brings you to Destinations until one is switched on", async () => {
+    const { user } = await setup([dest("d1", "Twitch", { enabled: false })]);
+    const live = await screen.findByRole("button", { name: "Set up streaming" });
     expect(live).toHaveAccessibleDescription(/Switch on at least one/);
+    expect(screen.queryByRole("button", { name: /Go Live/ })).toBeNull();
+    await user.click(live);
+    expect(await screen.findByRole("heading", { name: "Destinations", level: 1 })).toBeInTheDocument();
   });
 
   it("goes live on every enabled destination, reports health, and ends after confirmation", async () => {

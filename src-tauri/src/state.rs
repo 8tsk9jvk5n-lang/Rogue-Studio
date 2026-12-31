@@ -32,6 +32,9 @@ pub struct AppState {
     pub paths: AppPaths,
     /// Studio mode: the scene shown in the off-air preview, if enabled.
     pub studio_scene: Mutex<Option<String>>,
+    /// The active profile's settings changed while something was being sent or
+    /// recorded, and still have to reach the engine.
+    pub profile_waits: std::sync::atomic::AtomicBool,
     /// History row of the recording in progress.
     pub current_recording: Mutex<Option<String>>,
     /// Replay files already written to history.
@@ -77,6 +80,7 @@ impl AppState {
             monitor,
             paths,
             studio_scene: Mutex::new(None),
+            profile_waits: std::sync::atomic::AtomicBool::new(false),
             current_recording: Mutex::new(None),
             logged_replays: Mutex::new(Vec::new()),
         }
@@ -139,14 +143,24 @@ impl AppState {
     }
 
     /// Applies the active profile to the engine. Failures are logged, not
-    /// fatal: the profile is saved either way and applies on next start.
+    /// fatal: the profile is saved either way. While something is being sent
+    /// or recorded the engine can't change; the profile then waits.
     pub fn apply_active_profile(&self) {
-        let profile = self.with_db(|db| profiles::active(db.conn()));
-        if let Ok(p) = profile
-            && let Err(e) = self.engine().apply_profile(&p.settings)
+        let Ok(p) = self.with_db(|db| profiles::active(db.conn())) else { return };
+        let result = self.engine().apply_profile(&p.settings);
+        let waits = matches!(&result, Err(e) if e.code() == "conflict");
+        self.profile_waits.store(waits, std::sync::atomic::Ordering::SeqCst);
+        if let Err(e) = result
             && e.code() != "engine"
         {
-            tracing::warn!(error = %e, "could not apply profile to the media engine");
+            tracing::warn!(error = %e, waits, "could not apply profile to the media engine");
+        }
+    }
+
+    /// After an output stopped, and before one starts.
+    pub fn apply_waiting_profile(&self) {
+        if self.profile_waits.load(std::sync::atomic::Ordering::SeqCst) {
+            self.apply_active_profile();
         }
     }
 

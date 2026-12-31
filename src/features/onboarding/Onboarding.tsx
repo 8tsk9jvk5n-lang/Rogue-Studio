@@ -103,13 +103,8 @@ export function Onboarding() {
             <>
               <img src="/logo.png" alt="Rogue Studio" className="mx-auto h-40 w-auto" />
               <h2 className="text-center text-lg font-semibold">Your stream. Your studio. Your rules.</h2>
-              <p className="text-sm text-muted">
-                This takes about a minute. You'll choose how much detail you want to see, set up your first profile and check
-                that your stream keys can be stored safely.
-              </p>
-              <p className="text-sm text-muted">
-                This early version can already send a test stream of your screen. Scenes, recording and multistreaming arrive
-                in the next milestones, and everything you set up now carries over.
+              <p className="text-center text-sm text-muted">
+                Stream, record, run your chat and put alerts on screen, all in one app. Setting up takes about a minute, and you can change everything later.
               </p>
             </>
           )}
@@ -118,9 +113,9 @@ export function Onboarding() {
             <div role="radiogroup" aria-label="Experience" className="space-y-2">
               <h2 className="text-base font-semibold">Have you streamed before?</h2>
               <Choice selected={mode === "beginner"} onClick={() => setMode("beginner")} title="I'm new to streaming"
-                body="Beginner Mode: recommended settings, plain explanations, fewer knobs." />
+                body="Beginner mode: recommended settings and plain explanations." />
               <Choice selected={mode === "professional"} onClick={() => setMode("professional")} title="I've used OBS or similar tools"
-                body="Professional Mode: every encoder, colour and routing option." />
+                body="Pro mode: every setting there is." />
             </div>
           )}
 
@@ -143,8 +138,8 @@ export function Onboarding() {
             <>
               <h2 className="text-base font-semibold">Keep your stream keys safe</h2>
               <p className="text-sm text-muted">
-                A stream key lets anyone broadcast to your channel. Rogue Studio stores keys and sign-ins in your operating system's
-                keychain, never in its own files or logs. Let's confirm the keychain is reachable.
+                A stream key is like a password: whoever has it can stream on your channel. Rogue Studio keeps yours in your
+                computer's own password store, never in its own files. This checks that the store works.
               </p>
               <div className="flex items-center gap-3 rounded-md border border-line bg-bg px-3 py-3">
                 {report ? (
@@ -166,12 +161,12 @@ export function Onboarding() {
           {step === 4 && (
             <>
               <h2 className="text-base font-semibold">You're set up</h2>
-              <ul className="space-y-1.5 text-sm">
-                <li className="flex gap-2"><CircleCheck className="mt-0.5 size-4 text-success" aria-hidden />Interface mode and profile saved</li>
-                <li className="flex gap-2"><CircleDashed className="mt-0.5 size-4 text-muted" aria-hidden /><span className="text-muted">Test stream: ready in Studio. Scenes and live preview: next</span></li>
-                <li className="flex gap-2"><CircleDashed className="mt-0.5 size-4 text-muted" aria-hidden /><span className="text-muted">Recording and audio mixer: Milestone 3</span></li>
-                <li className="flex gap-2"><CircleDashed className="mt-0.5 size-4 text-muted" aria-hidden /><span className="text-muted">Twitch, YouTube, Kick and multistreaming: Milestone 4</span></li>
-              </ul>
+              <p className="text-sm text-muted">Three steps to your first stream. Overview keeps the list, and shows what's done.</p>
+              <ol className="list-decimal space-y-1.5 pl-5 text-sm">
+                <li><span className="font-medium">Studio:</span> <span className="text-muted">your screen and sound are there already. Add your camera, images or text.</span></li>
+                <li><span className="font-medium">Recordings:</span> <span className="text-muted">make a short test, and look at it before anyone else does.</span></li>
+                <li><span className="font-medium">Destinations:</span> <span className="text-muted">add Twitch, YouTube, Kick or another place to stream to.</span></li>
+              </ol>
             </>
           )}
 

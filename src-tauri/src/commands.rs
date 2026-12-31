@@ -328,6 +328,18 @@ pub async fn arrange_scene_items(state: State<'_, AppState>, scene_id: String, p
     scenes_state(&state, is_active_scene(&state, &scene_id))
 }
 
+/// Undo and redo: the scene's sources as they were, bottom to top.
+#[tauri::command]
+pub async fn restore_scene_items(state: State<'_, AppState>, scene_id: String, items: Vec<scenes::SceneItem>) -> CmdResult<ScenesState> {
+    state.with_db(|db| {
+        let app = rogue_studio_core::settings::load_app_settings(db.conn())?;
+        let collection = app.active_collection_id.ok_or_else(|| CoreError::NotFound("Scene collection".into()))?;
+        let now = scenes::load_collection(db.conn(), &collection)?.scenes.into_iter().find(|s| s.id == scene_id).ok_or_else(|| CoreError::NotFound("Scene".into()))?;
+        scenes::restore_items(db.conn_mut(), &scene_id, &now.items, &items)
+    })?;
+    scenes_state(&state, is_active_scene(&state, &scene_id))
+}
+
 /// Shows, hides, locks or unlocks a whole folder of layers.
 #[tauri::command]
 pub async fn update_layer_folder(state: State<'_, AppState>, scene_id: String, folder: String, visible: Option<bool>, locked: Option<bool>) -> CmdResult<ScenesState> {
@@ -343,12 +355,20 @@ pub struct SceneLayout {
     pub width: u32,
     pub height: u32,
     pub layers: Vec<LayerSize>,
+    /// Layers whose file isn't on the computer any more.
+    pub missing: Vec<String>,
 }
 
 #[tauri::command]
 pub async fn get_scene_layout(state: State<'_, AppState>, scene_id: String) -> CmdResult<SceneLayout> {
     let (video, program) = state.with_db(|db| Ok((rogue_studio_core::profiles::active(db.conn())?.settings.video, scenes::program_for_scene(db.conn(), &scene_id)?)))?;
-    Ok(SceneLayout { width: video.base_width, height: video.base_height, layers: state.engine().layer_sizes(&program) })
+    let files: Vec<_> = program.items.iter().map(|i| (i.id.clone(), i.source.clone())).collect();
+    let gone = |s: &SourceSpec| match s {
+        SourceSpec::Image { path } | SourceSpec::MediaFile { path, .. } => !std::path::Path::new(path).is_file(),
+        _ => false,
+    };
+    let missing = files.into_iter().filter(|(_, s)| gone(s)).map(|(id, _)| id).collect();
+    Ok(SceneLayout { width: video.base_width, height: video.base_height, layers: state.engine().layer_sizes(&program), missing })
 }
 
 #[tauri::command]
@@ -386,7 +406,15 @@ pub async fn set_active_collection(state: State<'_, AppState>, id: String) -> Cm
 
 #[tauri::command]
 pub async fn stop_stream(state: State<'_, AppState>) -> CmdResult<()> {
-    state.engine().stop_stream().map_err(|e| ErrorPayload::from(&e))
+    state.engine().stop_stream().map_err(|e| ErrorPayload::from(&e))?;
+    state.apply_waiting_profile();
+    Ok(())
+}
+
+/// Changed settings that are used once nothing is being sent or recorded.
+#[tauri::command]
+pub async fn profile_waits(state: State<'_, AppState>) -> CmdResult<bool> {
+    Ok(state.profile_waits.load(std::sync::atomic::Ordering::SeqCst))
 }
 
 #[tauri::command]
@@ -536,6 +564,7 @@ pub async fn start_recording(app: tauri::AppHandle, state: State<'_, AppState>) 
 }
 
 pub(crate) fn start_recording_now(state: &AppState) -> CmdResult<RecordingStarted> {
+    state.apply_waiting_profile();
     let profile = state.with_db(|db| profiles::active(db.conn()))?;
     let r = &profile.settings.recording;
     let dir = recording_dir(state, &profile.settings)?;
@@ -566,6 +595,7 @@ pub async fn stop_recording(app: tauri::AppHandle, state: State<'_, AppState>) -
 pub(crate) fn stop_recording_now(state: &AppState) -> CmdResult<()> {
     state.engine().stop_recording().map_err(|e| ErrorPayload::from(&e))?;
     state.finish_recording(None);
+    state.apply_waiting_profile();
     Ok(())
 }
 
@@ -595,6 +625,7 @@ pub async fn remove_recording(state: State<'_, AppState>, id: String) -> CmdResu
 
 #[tauri::command]
 pub async fn start_replay_buffer(state: State<'_, AppState>) -> CmdResult<ReplayStatus> {
+    state.apply_waiting_profile();
     let profile = state.with_db(|db| profiles::active(db.conn()))?;
     let r = &profile.settings.recording;
     let dir = recording_dir(&state, &profile.settings)?;
@@ -606,7 +637,9 @@ pub async fn start_replay_buffer(state: State<'_, AppState>) -> CmdResult<Replay
 
 #[tauri::command]
 pub async fn stop_replay_buffer(state: State<'_, AppState>) -> CmdResult<()> {
-    state.engine().stop_replay_buffer().map_err(|e| ErrorPayload::from(&e))
+    state.engine().stop_replay_buffer().map_err(|e| ErrorPayload::from(&e))?;
+    state.apply_waiting_profile();
+    Ok(())
 }
 
 #[tauri::command]

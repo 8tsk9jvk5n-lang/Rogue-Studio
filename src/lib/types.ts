@@ -399,6 +399,8 @@ export interface SceneLayout {
   width: number;
   height: number;
   layers: LayerSize[];
+  /** Layers whose file isn't on the computer any more. */
+  missing: string[];
 }
 
 export interface Scene {

@@ -32,8 +32,8 @@ export function stateBadge(stats: OutputStats | null) {
 
 /**
  * Sends the active scene to one custom RTMP server. The stream key is held only in this form's memory and sent to the
- * backend for this stream; it is not saved. Saved, multi-platform
- * destinations arrive in Milestone 4.
+ * backend for this stream; it is not saved. Saved ones are on
+ * the Destinations page.
  */
 export function TestStreamCard() {
   const { backend, engine, isPro } = useReadyApp();

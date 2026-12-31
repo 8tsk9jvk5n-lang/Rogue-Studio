@@ -5,6 +5,7 @@ import { Button, Card, Field, Notice, Select, TextInput, cx } from "../../compon
 import { toBackendError } from "../../lib/backend";
 import type { Profile, ProfileSettings, ProfileTemplateId, TemplateInfo } from "../../lib/types";
 import { MIN_SIDE, RESOLUTIONS, outputSizes, sameShape, sentWidth, sizeKey, sizeLabel, type Size } from "../../lib/resolutions";
+import { PROFILE_WAITS } from "./profileWaits";
 import { TEMPLATE_META, TEMPLATE_ORDER } from "./templates";
 
 export type ProfileSection = "video" | "recording" | "audio";
@@ -15,11 +16,11 @@ function same(a: unknown, b: unknown) {
 
 /** Draft editing for the active profile with explicit Save / Revert. */
 function useDraft(profile: Profile) {
-  const { saveProfileSettings } = useReadyApp();
+  const { backend, saveProfileSettings } = useReadyApp();
   const [draft, setDraft] = useState<ProfileSettings>(profile.settings);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [saved, setSaved] = useState<{ waits: boolean } | null>(null);
 
   useEffect(() => {
     setDraft(profile.settings);
@@ -32,7 +33,7 @@ function useDraft(profile: Profile) {
     dirty: !same(draft, profile.settings),
     error,
     saving,
-    savedAt,
+    saved,
     revert: () => {
       setDraft(profile.settings);
       setError(null);
@@ -48,7 +49,7 @@ function useDraft(profile: Profile) {
       setError(null);
       try {
         await saveProfileSettings(profile.id, draft);
-        setSavedAt(Date.now());
+        setSaved({ waits: await backend.profileWaits().catch(() => false) });
       } catch (e) {
         setError(toBackendError(e).message);
       } finally {
@@ -64,7 +65,7 @@ function SaveBar({ d }: { d: Draft }) {
   return (
     <div className="mt-4 flex items-center justify-end gap-3 border-t border-line pt-4">
       {d.error && <p role="alert" className="mr-auto text-sm text-danger">{d.error}</p>}
-      {!d.error && !d.dirty && d.savedAt && <p className="mr-auto text-xs text-success">Saved.</p>}
+      {!d.error && !d.dirty && d.saved && <p role="status" className={cx("mr-auto text-xs", d.saved.waits ? "text-warning" : "text-success")}>Saved. {d.saved.waits && PROFILE_WAITS}</p>}
       <Button variant="ghost" icon={<RotateCcw className="size-3.5" />} disabled={!d.dirty} onClick={d.revert}>Revert</Button>
       <Button variant="primary" disabled={!d.dirty} busy={d.saving} onClick={d.save}>Save changes</Button>
     </div>
@@ -342,7 +343,7 @@ function AudioPanel({ d }: { d: Draft }) {
   const a = d.draft.audio;
   const setA = (patch: Partial<typeof a>) => d.setDraft({ ...d.draft, audio: { ...a, ...patch } });
   return (
-    <Card title="Audio" description="Output audio format for this profile. The mixer itself arrives with the media engine.">
+    <Card title="Audio" description="Sound quality for this profile. How loud everything is, you set in the mixer on the Audio page.">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Field label="Sample rate" htmlFor="sr" hint="48 kHz matches every major streaming platform.">
           <Select id="sr" className="w-40" value={a.sampleRate} onChange={(e) => setA({ sampleRate: e.target.value as typeof a.sampleRate })}

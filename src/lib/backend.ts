@@ -10,6 +10,7 @@ import { availableMonitors } from "@tauri-apps/api/window";
 import { even, type Size } from "./resolutions";
 import type {
   PlacedLayer,
+  SceneItem,
   SceneLayout,
   AboutInfo,
   BackupOverview,
@@ -141,7 +142,11 @@ export interface Backend {
   arrangeSceneItems(sceneId: string, placed: PlacedLayer[]): Promise<ScenesState>;
   /** Shows, hides, locks or unlocks every layer in a folder. */
   updateLayerFolder(sceneId: string, folder: string, patch: { visible?: boolean; locked?: boolean }): Promise<ScenesState>;
+  /** Undo and redo: the scene's sources as they were, bottom to top. */
+  restoreSceneItems(sceneId: string, items: SceneItem[]): Promise<ScenesState>;
   getSceneLayout(sceneId: string): Promise<SceneLayout>;
+  /** Changed video or sound settings that are used once nothing is being sent or recorded. */
+  profileWaits(): Promise<boolean>;
   createCollection(name: string): Promise<ScenesState>;
   renameCollection(id: string, name: string): Promise<ScenesState>;
   deleteCollection(id: string): Promise<ScenesState>;
@@ -411,6 +416,8 @@ export const tauriBackend: Backend = {
   reorderSceneItems: (sceneId, ids) => call("reorder_scene_items", { sceneId, ids }),
   arrangeSceneItems: (sceneId, placed) => call("arrange_scene_items", { sceneId, placed }),
   updateLayerFolder: (sceneId, folder, { visible = null, locked = null }) => call("update_layer_folder", { sceneId, folder, visible, locked }),
+  restoreSceneItems: (sceneId, items) => call("restore_scene_items", { sceneId, items }),
+  profileWaits: () => call("profile_waits"),
   getSceneLayout: (sceneId) => call("get_scene_layout", { sceneId }),
   createCollection: (name) => call("create_collection", { name }),
   renameCollection: (id, name) => call("rename_collection", { id, name }),

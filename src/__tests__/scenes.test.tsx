@@ -76,11 +76,10 @@ describe("scene editor", () => {
     await user.click(screen.getByRole("button", { name: "Move source up" }));
     await waitFor(() => expect(db.collections[0].scenes[0].items.map((i) => i.id)).toEqual(["i2", "i1"]));
     await user.click(screen.getByRole("button", { name: "Remove source" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
-    expect(db.collections[0].scenes[0].items).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: "Remove source" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(db.collections[0].scenes[0].items).toHaveLength(1));
+    // It went without a question, and comes back in the same place.
+    await user.click(await screen.findByRole("button", { name: "Put it back" }));
+    await waitFor(() => expect(db.collections[0].scenes[0].items.map((i) => i.id)).toEqual(["i2", "i1"]));
   });
 
   it("edits a transform in Pro mode and refuses changes while locked", async () => {

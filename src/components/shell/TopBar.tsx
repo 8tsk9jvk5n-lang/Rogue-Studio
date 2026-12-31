@@ -5,6 +5,7 @@ import { toBackendError } from "../../lib/backend";
 import { resolutionLabel } from "../../lib/format";
 import { formatDuration, useRecording } from "../../features/recordings/useRecording";
 import { EndStreamDialog, useGoLive } from "../../features/live/goLive";
+import { PROFILE_WAITS } from "../../features/settings/profileWaits";
 import { requestSettingsTab } from "../../features/settings/settingsTab";
 import type { UiMode, VoiceStatus } from "../../lib/types";
 import { Badge, Segmented, Select, StatusDot } from "../ui";
@@ -39,15 +40,17 @@ function VoiceIndicator() {
 }
 
 export function TopBar() {
-  const { settings, state, activeProfile, engine, setActiveProfile, updateSettings, navigate } = useReadyApp();
-  const { live, running, onAir, enabledCount, problem: liveProblem, blocked: goLiveBlocked, onAirMs } = useGoLive();
+  const { backend, settings, state, activeProfile, engine, setActiveProfile, updateSettings, navigate } = useReadyApp();
+  const { live, running, onAir, enabledCount, problem: liveProblem, blocked: goLiveBlocked, noPlace, onAirMs } = useGoLive();
   const [confirmEnd, setConfirmEnd] = useState(false);
   const v = activeProfile?.settings.video;
   const rec = useRecording();
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const engineReady = engine.state === "ready";
   async function run(fn: () => Promise<unknown>) {
     setError(null);
+    setNotice(null);
     try {
       await fn();
     } catch (e) {
@@ -76,12 +79,15 @@ export function TopBar() {
           {error ?? rec.error ?? liveProblem}
         </p>
       )}
+      {notice && <p role="status" className="min-w-0 truncate text-xs text-warning" title={notice}>{notice}</p>}
       <div className="ml-auto flex shrink-0 items-center gap-3">
         <VoiceIndicator />
-        <Badge className="shrink-0 whitespace-nowrap" tone={engineReady ? "success" : engine.state === "initializing" ? "neutral" : "warning"}>
+        <span className="shrink-0" title={engineReady ? `Media engine: ${engine.engineName}` : undefined}>
+        <Badge className="whitespace-nowrap" tone={engineReady ? "success" : engine.state === "initializing" ? "neutral" : "warning"}>
           <StatusDot tone={engineReady ? "success" : engine.state === "initializing" ? "neutral" : "warning"} />
-          {engineReady ? engine.engineName : engine.state === "initializing" ? "Engine starting…" : "No media engine"}
+          {engineReady ? (settings.uiMode === "professional" ? engine.engineName : "Ready") : engine.state === "initializing" ? "Engine starting…" : "No media engine"}
         </Badge>
+        </span>
 
         <label className="flex items-center gap-2 text-xs text-muted">
           Profile
@@ -89,7 +95,12 @@ export function TopBar() {
             aria-label="Active profile"
             className="h-8 w-44 text-xs"
             value={activeProfile?.id ?? ""}
-            onChange={(e) => run(() => setActiveProfile(e.target.value))}
+            onChange={(e) =>
+              run(async () => {
+                await setActiveProfile(e.target.value);
+                if (await backend.profileWaits()) setNotice(PROFILE_WAITS);
+              })
+            }
             options={state.profiles.map((p) => ({ value: p.id, label: p.name }))}
           />
         </label>
@@ -134,6 +145,15 @@ export function TopBar() {
                 · {running.filter((d) => d.stats.state === "live").length}/{running.length}
               </span>
             </button>
+          ) : noPlace ? (
+            <button
+              type="button"
+              title={goLiveBlocked ?? undefined}
+              onClick={() => navigate("destinations")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-semibold text-white hover:bg-accent-bright"
+            >
+              <Radio className="size-3.5" aria-hidden /> Set up streaming
+            </button>
           ) : (
             <button
               type="button"
@@ -146,7 +166,7 @@ export function TopBar() {
               <Radio className="size-3.5" aria-hidden /> {live.busy ? "Connecting…" : "Go Live"}
             </button>
           )}
-          {goLiveBlocked && !onAir && (
+          {goLiveBlocked && !onAir && !noPlace && (
             <span id="go-live-blocked" className="sr-only">
               {goLiveBlocked}
             </span>

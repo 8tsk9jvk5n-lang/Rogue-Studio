@@ -23,7 +23,6 @@ const OverlaysPage = lazy(() => import("../features/overlays/OverlaysPage").then
 const AutomationPage = lazy(() => import("../features/automation/AutomationPage").then((m) => ({ default: m.AutomationPage })));
 const IntegrationsPage = lazy(() => import("../features/integrations/IntegrationsPage").then((m) => ({ default: m.IntegrationsPage })));
 const PluginsPage = lazy(() => import("../features/plugins/PluginsPage").then((m) => ({ default: m.PluginsPage })));
-const PlannedPage = lazy(() => import("../features/planned/PlannedPage").then((m) => ({ default: m.PlannedPage })));
 
 function SectionView({ id }: { id: SectionId }) {
   switch (id) {
@@ -51,8 +50,6 @@ function SectionView({ id }: { id: SectionId }) {
       return <IntegrationsPage />;
     case "plugins":
       return <PluginsPage />;
-    default:
-      return <PlannedPage id={id} />;
   }
 }
 

@@ -14,10 +14,20 @@ Everything in a scene is a source. The top of the list is drawn on top.
 - Or drag images, videos and sounds from your computer onto the window.
 - Drag a source up or down to change the order. The arrows under the list do
   the same without a mouse.
+- **Ctrl+Z** takes the last change back, **Ctrl+Shift+Z** does it again; the
+  arrows at the top right do the same. **Delete** removes the chosen source.
+- **Ctrl+C** and **Ctrl+V** copy a source, also to another scene; **Ctrl+D**
+  makes a copy beside it. On a Mac, use ⌘.
+- A picture that's smaller than your canvas keeps its own size when you add it.
+- An orange triangle means the file is gone. Choose it again in the
+  properties.
 - Double-click a name (or press **F2**) to rename it.
 - The eye hides a source, the lock keeps it from being moved or changed.
 - The right mouse button, in the list or in the preview, has more: duplicate,
   fit to screen, original size, put in the middle, to the front, to the back.
+
+A new scene opens at once. While you stream or record it doesn't: viewers
+would see it empty.
 
 ## Folders
 
@@ -36,7 +46,7 @@ duplicates, exports and backups.
 - **Output**: what viewers get. The list has what fits in the canvas and has
   its shape. The engine sends widths that divide by 4, so 854 × 480 goes out
   as 852 × 480.
-- Stop streaming and recording before you change them.
+- Changed while you stream or record? Then it's used once you stop both.
 
 ## Preview
 

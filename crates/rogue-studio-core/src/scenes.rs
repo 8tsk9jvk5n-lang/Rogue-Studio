@@ -15,7 +15,7 @@ use crate::{CoreError, CoreResult, now_millis};
 
 pub const MAX_NAME_LEN: usize = 64;
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneItem {
     pub id: String,
@@ -397,6 +397,48 @@ pub fn update_item(conn: &Connection, item_id: &str, patch: ItemPatch) -> CoreRe
         conn.execute("UPDATE scene_items SET source = ?1 WHERE id = ?2", params![serde_json::to_string(s)?, item_id])?;
     }
     Ok(scene_id)
+}
+
+/// Puts a scene's sources back as they were (undo and redo). `now` is what the
+/// scene has, `items` what it should have, both bottom to top. Rows this
+/// version can't read aren't in either, and stay.
+pub fn restore_items(conn: &mut Connection, scene_id: &str, now: &[SceneItem], items: &[SceneItem]) -> CoreResult<()> {
+    let folders = items.iter().map(|i| normalize_folder(i.folder.as_deref())).collect::<CoreResult<Vec<_>>>()?;
+    let tx = conn.transaction()?;
+    for old in now.iter().filter(|o| !items.iter().any(|i| i.id == o.id)) {
+        tx.execute("DELETE FROM scene_items WHERE id = ?1 AND scene_id = ?2", params![old.id, scene_id])?;
+    }
+    for (position, (i, folder)) in items.iter().zip(&folders).enumerate() {
+        i.source.validate()?;
+        i.transform.validate()?;
+        i.audio.validate()?;
+        validate_filters(&i.filters, i.source.has_audio(), !i.source.is_audio())?;
+        let elsewhere: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM scene_items WHERE id = ?1 AND scene_id <> ?2)", params![i.id, scene_id], |r| r.get(0))?;
+        if elsewhere || i.id.is_empty() || i.id.len() > 64 {
+            return Err(CoreError::validation("This source belongs to another scene."));
+        }
+        tx.execute(
+            "INSERT INTO scene_items (id, scene_id, name, source, visible, locked, transform, position, audio, filters, folder)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             ON CONFLICT(id) DO UPDATE SET name = excluded.name, source = excluded.source, visible = excluded.visible, locked = excluded.locked,
+               transform = excluded.transform, position = excluded.position, audio = excluded.audio, filters = excluded.filters, folder = excluded.folder",
+            params![
+                i.id,
+                scene_id,
+                normalize_name(&i.name, "Source")?,
+                serde_json::to_string(&i.source)?,
+                i.visible,
+                i.locked,
+                serde_json::to_string(&i.transform)?,
+                position as i64,
+                serde_json::to_string(&i.audio)?,
+                serde_json::to_string(&i.filters)?,
+                folder
+            ],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 /// Returns the scene id the item belonged to.
@@ -860,6 +902,36 @@ mod tests {
         assert_eq!(p.items[2].filters, vec![FilterSpec::NoiseSuppression]);
         let json = export_collection(db.conn(), app.active_collection_id.as_ref().unwrap()).unwrap();
         assert!(json.contains("noiseSuppression") && json.contains("chromaKey"));
+    }
+
+    #[test]
+    fn a_scene_goes_back_to_how_it_was() {
+        let (mut db, app) = db();
+        let sid = app.active_scene_id.clone().unwrap();
+        let before = active(&db, &app).scenes[0].items.clone();
+        let mic = before[2].id.clone();
+        update_item(db.conn(), &before[0].id, ItemPatch { name: Some("Game".into()), locked: Some(true), ..Default::default() }).unwrap();
+        remove_item(db.conn(), &mic).unwrap();
+        add_item(db.conn(), &sid, None, &SourceSpec::ColorFill { rgba: 0xFF }).unwrap();
+        let after = active(&db, &app).scenes[0].items.clone();
+        assert_ne!(before, after);
+
+        // Undo, with the same ids, and redo.
+        restore_items(db.conn_mut(), &sid, &after, &before).unwrap();
+        assert_eq!(active(&db, &app).scenes[0].items, before);
+        restore_items(db.conn_mut(), &sid, &before, &after).unwrap();
+        assert_eq!(active(&db, &app).scenes[0].items, after);
+
+        // Something wrong in it: nothing changes.
+        let mut bad = before.clone();
+        bad[1].name = " ".into();
+        assert!(restore_items(db.conn_mut(), &sid, &after, &bad).is_err());
+        assert_eq!(active(&db, &app).scenes[0].items, after);
+        // A source of another scene can't be taken along.
+        duplicate_scene(db.conn_mut(), &sid, "Copy").unwrap();
+        let others = active(&db, &app).scenes[1].items.clone();
+        assert_eq!(restore_items(db.conn_mut(), &sid, &after, &others).unwrap_err().code(), "validation");
+        assert_eq!(active(&db, &app).scenes[0].items, after);
     }
 
     #[test]

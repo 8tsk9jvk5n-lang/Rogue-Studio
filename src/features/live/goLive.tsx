@@ -29,7 +29,9 @@ export function useGoLive() {
   }, [onAir]);
 
   const started = live.status?.sessionStartedAt;
-  return { live, running, onAir, enabledCount, problem, blocked, onAirMs: started ? Math.max(0, now - started) : 0 };
+  // Nothing to stream to yet: the buttons bring you there.
+  const noPlace = !onAir && engine.state === "ready" && live.destinations !== null && enabledCount === 0;
+  return { live, running, onAir, enabledCount, problem, blocked, noPlace, onAirMs: started ? Math.max(0, now - started) : 0 };
 }
 
 export function EndStreamDialog({ open, onClose }: { open: boolean; onClose: () => void }) {

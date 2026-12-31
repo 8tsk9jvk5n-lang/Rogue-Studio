@@ -3,6 +3,7 @@ import {
   ArrowDownToLine,
   ArrowUp,
   ArrowUpToLine,
+  ClipboardPaste,
   Copy,
   Crosshair,
   Download,
@@ -16,8 +17,10 @@ import {
   PanelRight,
   Pencil,
   Plus,
+  Redo2,
   Scan,
   Trash2,
+  Undo2,
   Upload,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
@@ -26,12 +29,15 @@ import { Button, Dialog, Field, Notice, Select, Spinner, TextInput } from "../..
 import { Menu, type MenuAt, type MenuItem } from "../../components/ui/Menu";
 import { toBackendError } from "../../lib/backend";
 import type { PlacedLayer, SceneItem, ScenesState, SourceSpec, Transform } from "../../lib/types";
+import { useGoLive } from "../live/goLive";
+import { useRecording } from "../recordings/useRecording";
 import { AddSourceDialog } from "./AddSourceDialog";
 import { ControlsDock } from "./ControlsDock";
 import { Dock, IconButton } from "./Dock";
 import { fileName, fileTitle } from "./FileField";
 import { sourceForFile } from "./files";
 import { centred, originalSize } from "./geometry";
+import { copyName, itemsOf, NO_HISTORY, record, travel, type History } from "./history";
 import { LayerFrame } from "./LayerFrame";
 import { LayerList } from "./LayerList";
 import { bottomFirst, drop, freeFolderName, intoNewFolder, renameFolder, sameOrder, step, topFirst, type Picked } from "./layers";
@@ -42,6 +48,7 @@ import { KIND_META } from "./sourceKinds";
 import { PropertiesPanel } from "./SourceProperties";
 import { TransitionDock } from "./TransitionDock";
 import { useSceneLayout } from "./useSceneLayout";
+import { useShortcuts } from "./useShortcuts";
 
 type NameDialog =
   | { kind: "rename"; sceneId: string; value: string; folder: string }
@@ -51,9 +58,14 @@ type NameDialog =
 
 /** Shortest time between two places sent while dragging: the preview shows about 10 pictures a second. */
 const PLACE_MS = 80;
+/** A new picture needs a moment before its size is known. */
+const SIZE_TRIES = 15;
+const SIZE_MS = 100;
 
 export function SceneEditor() {
-  const { backend, isPro, engine } = useReadyApp();
+  const { backend, isPro, engine, info } = useReadyApp();
+  const { onAir } = useGoLive();
+  const { recording } = useRecording();
   const [st, setSt] = useState<ScenesState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -61,33 +73,61 @@ export function SceneEditor() {
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
-  const [removing, setRemoving] = useState<{ what: "scene" | "source"; id: string; name: string } | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
+  const [removed, setRemoved] = useState<string | null>(null);
+  const [copied, setCopied] = useState<SceneItem | null>(null);
+  const [histories, setHistories] = useState<Record<string, History>>({});
   const [details, setDetails] = useState(true);
   const [dropping, setDropping] = useState(false);
   const [nameDialog, setNameDialog] = useState<NameDialog>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // The newest state, for what's still under way when it changes.
+  const now = useRef<ScenesState | null>(null);
+  const show = useCallback((next: ScenesState) => {
+    now.current = next;
+    setSt(next);
+  }, []);
+  /** Shows a change made here, and remembers it for undo. */
+  const commit = useCallback(
+    (next: ScenesState, how?: { open?: boolean; join?: boolean }) => {
+      const was = now.current;
+      show(next);
+      const at = Date.now();
+      setHistories((all) => {
+        const out = { ...all };
+        for (const { id, items } of next.collection.scenes) {
+          const before = itemsOf(was, id);
+          if (before) out[id] = record(all[id] ?? NO_HISTORY, before, items, at, how);
+        }
+        return out;
+      });
+    },
+    [show],
+  );
+
   useEffect(() => {
-    backend.getScenes().then(setSt).catch((e) => setError(toBackendError(e).message));
+    backend.getScenes().then(show).catch((e) => setError(toBackendError(e).message));
     // Automation can switch scenes or change sources; show it.
     return backend.onScenesChanged(() => {
-      backend.getScenes().then(setSt).catch(() => {});
+      backend.getScenes().then(show).catch(() => {});
     });
-  }, [backend]);
+  }, [backend, show]);
 
   const run = useCallback(
-    async (fn: () => Promise<ScenesState>) => {
+    async (fn: () => Promise<ScenesState>, how?: { open?: boolean }) => {
       setError(null);
+      setRemoved(null);
       try {
-        setSt(await fn());
+        commit(await fn(), how);
         return true;
       } catch (e) {
         setError(toBackendError(e).message);
         return false;
       }
     },
-    [],
+    [commit],
   );
 
   const layout = useSceneLayout(st);
@@ -96,12 +136,27 @@ export function SceneEditor() {
   const add = useCallback(
     async (spec: SourceSpec, name?: string) => {
       if (!editing) return;
+      setRemoved(null);
       const next = await backend.addSceneItem(editing, spec, name);
-      setSt(next);
-      const added = next.collection.scenes.find((s) => s.id === editing)?.items.at(-1);
-      if (added) setPicked({ layer: added.id });
+      commit(next);
+      const added = itemsOf(next, editing)?.at(-1);
+      if (!added) return;
+      setPicked({ layer: added.id });
+      // A logo keeps its own size; blown up to the whole screen it's only in the way.
+      if (spec.kind !== "image" || engine.state !== "ready") return;
+      for (let i = 0; i < SIZE_TRIES; i++) {
+        const canvas = await backend.getSceneLayout(editing).catch(() => null);
+        const size = canvas?.layers.find((l) => l.id === added.id);
+        if (canvas && size && size.width > 0 && size.height > 0) {
+          const untouched = itemsOf(now.current, editing)?.find((it) => it.id === added.id)?.transform.fit;
+          if (untouched && size.width < canvas.width && size.height < canvas.height)
+            commit(await backend.updateSceneItem(added.id, { transform: originalSize(added.transform, size, canvas) }), { join: true });
+          return;
+        }
+        await new Promise((r) => setTimeout(r, SIZE_MS));
+      }
     },
-    [backend, editing],
+    [backend, editing, commit, engine.state],
   );
 
   // Files dropped from the computer onto the window.
@@ -129,16 +184,16 @@ export function SceneEditor() {
   );
 
   // While a layer is dragged, only its newest place is sent, one at a time.
-  const waiting = useRef<{ id: string; transform: Transform } | null>(null);
+  const waiting = useRef<{ id: string; transform: Transform; done: boolean } | null>(null);
   const sending = useRef<Promise<void> | null>(null);
   const place = useCallback(
     (id: string, transform: Transform, done: boolean) => {
-      waiting.current = { id, transform };
+      waiting.current = { id, transform, done };
       sending.current ??= (async () => {
         while (waiting.current) {
           const next = waiting.current;
           waiting.current = null;
-          if (!(await run(() => backend.updateSceneItem(next.id, { transform: next.transform })))) break;
+          if (!(await run(() => backend.updateSceneItem(next.id, { transform: next.transform }), { open: !next.done }))) break;
           if (waiting.current) await new Promise((r) => setTimeout(r, PLACE_MS));
         }
         waiting.current = null;
@@ -148,6 +203,38 @@ export function SceneEditor() {
     },
     [backend, run],
   );
+
+  const history = (editing && histories[editing]) || NO_HISTORY;
+  async function go(way: "undo" | "redo") {
+    const items = itemsOf(now.current, editing);
+    if (!editing || !items || !history[way].length) return;
+    setError(null);
+    setRemoved(null);
+    const to = travel(history, items, way);
+    if (!to) {
+      setHistories((all) => ({ ...all, [editing]: NO_HISTORY }));
+      return setError("This scene was changed by something else in the meantime, so earlier steps can't be undone.");
+    }
+    try {
+      show(await backend.restoreSceneItems(editing, to.items));
+      setHistories((all) => ({ ...all, [editing]: to.history }));
+    } catch (e) {
+      setError(toBackendError(e).message);
+    }
+  }
+  const chosenItem = picked && "layer" in picked ? itemsOf(st, editing)?.find((i) => i.id === picked.layer) : undefined;
+  useShortcuts({
+    "ctrl+z": () => void go("undo"),
+    "ctrl+shift+z": () => void go("redo"),
+    "ctrl+y": () => void go("redo"),
+    // Text that's selected on the page is copied as always.
+    "ctrl+c": chosenItem && !window.getSelection()?.toString() ? () => setCopied(chosenItem) : undefined,
+    "ctrl+v": copied ? () => void putCopy(copied) : undefined,
+    "ctrl+d": chosenItem && (() => void putCopy(chosenItem)),
+    delete: picked ? () => void removeChosen() : undefined,
+    backspace: picked ? () => void removeChosen() : undefined,
+    f2: picked ? () => setRenaming(picked) : undefined,
+  });
 
   if (!st) return error ? <Notice tone="danger" title="Scenes could not be loaded">{error}</Notice> : <Spinner label="Loading scenes…" />;
 
@@ -170,6 +257,17 @@ export function SceneEditor() {
     void run(() => backend.reorderScenes(ids));
   }
 
+  /** A new scene opens at once, so the next source goes there; never on air, where viewers would see it empty. */
+  async function addScene() {
+    setNotice(null);
+    if (!(await run(() => backend.createScene()))) return;
+    const made = now.current?.collection.scenes.at(-1);
+    if (!made) return;
+    if (studio) return void run(() => backend.setStudioScene(made.id));
+    if (onAir || recording) return setNotice(`“${made.name}” is ready. Viewers see it as soon as you open it; with Studio mode you can fill it first.`);
+    void run(() => backend.setActiveScene(made.id));
+  }
+
   const arrange = (next: PlacedLayer[]) => (sameOrder(next, order) ? Promise.resolve(true) : run(() => backend.arrangeSceneItems(active.id, bottomFirst(next))));
   const canStep = (dir: -1 | 1) => chosen !== null && !sameOrder(step(order, chosen, dir), order);
 
@@ -183,25 +281,25 @@ export function SceneEditor() {
     if (await arrange(renameFolder(order, from, to))) setPicked({ folder: to });
   }
 
-  /** A folder goes at once and keeps what's in it; for a source, this asks first. */
+  /** At once, without asking: it can be undone. A folder keeps what's in it. */
+  async function removeSource(it: SceneItem) {
+    if (!(await run(() => backend.removeSceneItem(it.id)))) return;
+    setPicked(null);
+    setRemoved(it.name);
+  }
   async function removeChosen() {
-    if (selected) return setRemoving({ what: "source", id: selected.id, name: selected.name });
+    if (selected) return removeSource(selected);
     if (folder !== null && (await arrange(renameFolder(order, folder, null)))) setPicked(null);
   }
 
-  async function removeIt() {
-    if (!removing) return;
-    const { what, id } = removing;
-    setRemoving(null);
-    if ((await run(() => (what === "scene" ? backend.deleteScene(id) : backend.removeSceneItem(id)))) && what === "source") setPicked(null);
-  }
-
-  async function duplicate(it: SceneItem) {
+  /** Puts a copy in the open scene; it may come from another one. */
+  async function putCopy(it: SceneItem) {
     setError(null);
+    setRemoved(null);
     try {
-      const made = await backend.addSceneItem(active.id, it.source, `${it.name} copy`.slice(0, 64));
-      const id = made.collection.scenes.find((s) => s.id === active.id)!.items.at(-1)!.id;
-      setSt(await backend.updateSceneItem(id, { transform: it.transform, audio: it.audio, filters: it.filters, visible: it.visible }));
+      const made = await backend.addSceneItem(active.id, it.source, copyName(it.name, items.map((i) => i.name)));
+      const id = itemsOf(made, active.id)!.at(-1)!.id;
+      commit(await backend.updateSceneItem(id, { transform: it.transform, audio: it.audio, filters: it.filters, visible: it.visible }));
       setPicked({ layer: id });
     } catch (e) {
       setError(toBackendError(e).message);
@@ -213,9 +311,12 @@ export function SceneEditor() {
     const put = (transform: Transform) => void run(() => backend.updateSceneItem(it.id, { transform }));
     const cannot = !size || !layout || it.locked;
     const me = { layer: it.id };
+    const ctrl = info.os === "macos" ? "⌘" : "Ctrl+";
     return [
-      { label: "Rename", icon: <Pencil className="size-3.5" />, onClick: () => setRenaming(me) },
-      { label: "Duplicate", icon: <Copy className="size-3.5" />, onClick: () => void duplicate(it) },
+      { label: "Rename", icon: <Pencil className="size-3.5" />, hint: "F2", onClick: () => setRenaming(me) },
+      { label: "Copy", icon: <Copy className="size-3.5" />, hint: `${ctrl}C`, onClick: () => setCopied(it) },
+      { label: "Paste", icon: <ClipboardPaste className="size-3.5" />, hint: `${ctrl}V`, disabled: !copied, onClick: () => copied && void putCopy(copied) },
+      { label: "Duplicate", icon: <Copy className="size-3.5" />, hint: `${ctrl}D`, onClick: () => void putCopy(it) },
       { label: "Put in a new folder", icon: <FolderPlus className="size-3.5" />, onClick: () => void newFolder(it.id) },
       "line",
       { label: "Fit to screen", icon: <Maximize className="size-3.5" />, disabled: cannot || it.transform.fit, onClick: () => put({ ...it.transform, fit: true, rotation: 0 }) },
@@ -228,7 +329,7 @@ export function SceneEditor() {
       { label: it.visible ? "Hide" : "Show", icon: it.visible ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />, onClick: () => void run(() => backend.updateSceneItem(it.id, { visible: !it.visible })) },
       { label: it.locked ? "Unlock" : "Lock", icon: it.locked ? <LockOpen className="size-3.5" /> : <Lock className="size-3.5" />, onClick: () => void run(() => backend.updateSceneItem(it.id, { locked: !it.locked })) },
       "line",
-      { label: "Remove…", icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => setRemoving({ what: "source", id: it.id, name: it.name }) },
+      { label: "Remove", icon: <Trash2 className="size-3.5" />, hint: info.os === "macos" ? "⌫" : "Del", danger: true, onClick: () => void removeSource(it) },
     ];
   }
 
@@ -264,7 +365,7 @@ export function SceneEditor() {
       } else {
         next = await backend.createCollection(v);
       }
-      setSt(next);
+      commit(next);
       setNameDialog(null);
     } catch (e) {
       setDialogError(toBackendError(e).message);
@@ -283,7 +384,17 @@ export function SceneEditor() {
         <h1 className="text-lg font-semibold tracking-tight">Studio</h1>
         {error && <p role="alert" className="min-w-0 truncate text-sm text-danger" title={error}>{error}</p>}
         {notice && <p role="status" className="text-xs text-success">{notice}</p>}
+        {removed && (
+          <p role="status" className="flex min-w-0 items-center gap-2 text-xs text-muted">
+            <span className="truncate">Removed “{removed}”.</span>
+            <Button size="sm" onClick={() => void go("undo")}>Put it back</Button>
+          </p>
+        )}
         <span className="flex-1" />
+        <div className="flex items-center gap-0.5">
+          <IconButton label="Undo" disabled={!history.undo.length} onClick={() => void go("undo")}><Undo2 className="size-4" /></IconButton>
+          <IconButton label="Redo" disabled={!history.redo.length} onClick={() => void go("redo")}><Redo2 className="size-4" /></IconButton>
+        </div>
         {isPro && (
           <div className="flex items-center gap-1">
             <Select
@@ -322,7 +433,7 @@ export function SceneEditor() {
                 try {
                   const next = await backend.importCollection();
                   if (next) {
-                    setSt(next);
+                    commit(next);
                     setNotice(`Imported “${next.collection.name}”.`);
                   }
                 } catch (e) {
@@ -366,7 +477,7 @@ export function SceneEditor() {
           <section aria-label="Properties" className="flex w-72 shrink-0 flex-col rounded-lg border border-line bg-panel">
             <h2 className="shrink-0 truncate border-b border-line px-3 py-2 text-xs font-semibold">{selected ? `Properties of “${selected.name}”` : "Properties"}</h2>
             <div className="min-h-0 flex-1 overflow-y-auto p-3">
-              {selected ? <PropertiesPanel item={selected} run={run} /> : <p className="text-sm text-muted">Choose a source, in the list or in the preview, to change it here.</p>}
+              {selected ? <PropertiesPanel item={selected} missing={layout?.missing.includes(selected.id) ?? false} run={run} /> : <p className="text-sm text-muted">Choose a source, in the list or in the preview, to change it here.</p>}
             </div>
           </section>
         )}
@@ -378,11 +489,11 @@ export function SceneEditor() {
           editingId={editingId}
           liveId={studio ? st.activeSceneId : null}
           onOpen={(id) => void run(() => (studio ? backend.setStudioScene(id) : backend.setActiveScene(id)))}
-          onAdd={() => void run(() => backend.createScene())}
+          onAdd={() => void addScene()}
           onMove={moveScene}
           onRename={(s) => { setDialogError(null); setNameDialog({ kind: "rename", sceneId: s.id, value: s.name, folder: s.folder ?? "" }); }}
           onDuplicate={(s) => { setDialogError(null); setNameDialog({ kind: "duplicate", sceneId: s.id, value: `${s.name} copy` }); }}
-          onRemove={(s) => setRemoving({ what: "scene", id: s.id, name: s.name })}
+          onRemove={(s) => setRemoving({ id: s.id, name: s.name })}
           onMenu={(items, label, e) => setMenu({ x: e.clientX, y: e.clientY, label, items })}
         />
         <Dock
@@ -410,6 +521,7 @@ export function SceneEditor() {
               items={items}
               order={order}
               icons={KIND_META}
+              missing={layout?.missing ?? []}
               picked={chosen}
               renaming={renaming}
               onPick={setPicked}
@@ -436,11 +548,20 @@ export function SceneEditor() {
         footer={
           <>
             <Button variant="ghost" onClick={() => setRemoving(null)}>Cancel</Button>
-            <Button variant="danger" onClick={() => void removeIt()}>Remove</Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                const { id } = removing!;
+                setRemoving(null);
+                void run(() => backend.deleteScene(id));
+              }}
+            >
+              Remove
+            </Button>
           </>
         }
       >
-        <p>{removing?.what === "scene" ? "The scene goes, with every source in it." : "It goes out of this scene."} This can't be undone. Files on your computer stay where they are.</p>
+        <p>The scene goes, with every source in it. This can't be undone. Files on your computer stay where they are.</p>
       </Dialog>
       <Dialog
         open={nameDialog !== null}

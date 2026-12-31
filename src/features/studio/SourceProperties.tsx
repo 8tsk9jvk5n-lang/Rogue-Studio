@@ -1,7 +1,7 @@
 import { Layers } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useReadyApp } from "../../app/AppContext";
-import { Button, Field, Segmented, Select, TextInput, Toggle } from "../../components/ui";
+import { Button, Field, Notice, Segmented, Select, TextInput, Toggle } from "../../components/ui";
 import type { SceneItem, ScenesState, Transform } from "../../lib/types";
 import { FileField } from "./FileField";
 import { FiltersSection } from "./FiltersSection";
@@ -35,7 +35,7 @@ function NumberField({ label, value, onChange, step = 1, suffix }: { label: stri
   );
 }
 
-export function PropertiesPanel({ item, run }: { item: SceneItem; run: (fn: () => Promise<ScenesState>) => Promise<boolean> }) {
+export function PropertiesPanel({ item, missing, run }: { item: SceneItem; /** Its file is gone. */ missing: boolean; run: (fn: () => Promise<ScenesState>) => Promise<boolean> }) {
   const { backend, isPro } = useReadyApp();
   const meta = KIND_META[item.source.kind];
   const devices = useDevices(meta.device);
@@ -54,6 +54,7 @@ export function PropertiesPanel({ item, run }: { item: SceneItem; run: (fn: () =
 
   return (
     <div className="space-y-4">
+      {missing && <Notice tone="warning" title="The file is gone">It was moved, renamed or deleted, so nothing shows. Choose it again below.</Notice>}
       <Field label="Name" htmlFor="pp-name">
         <TextInput
           id="pp-name"

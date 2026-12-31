@@ -8,3 +8,7 @@ lto = true
 opt-level = 3
 strip = true
 panic = "abort"
+
+# Without this the preview runs far behind in debug builds.
+[profile.dev.package.jpeg-encoder]
+opt-level = 3

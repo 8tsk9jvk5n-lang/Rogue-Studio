@@ -297,6 +297,8 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     },
     studioScene: null as string | null,
     recording: null as null | { path: string; polls: number },
+    /** Ids of layers whose file is gone. */
+    missing: [] as string[],
     history: [] as import("../lib/types").RecordingEntry[],
     replay: null as null | { saved: string[] },
     destinations: [] as import("../lib/types").Destination[],
@@ -722,7 +724,14 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     },
     async getSceneLayout(sceneId) {
       const seen = sceneOf(sceneId).items.filter((i) => !["microphone", "desktopAudio", "applicationAudio"].includes(i.source.kind));
-      return { width: 1920, height: 1080, layers: seen.map((i) => ({ id: i.id, width: 1000, height: 500 })) };
+      return { width: 1920, height: 1080, layers: seen.map((i) => ({ id: i.id, width: 1000, height: 500 })), missing: db.missing.filter((id) => seen.some((i) => i.id === id)) };
+    },
+    async restoreSceneItems(sceneId, items) {
+      sceneOf(sceneId).items = clone(items);
+      return state();
+    },
+    async profileWaits() {
+      return db.live.size > 0 || db.recording !== null;
     },
     async createCollection(name) {
       const id = `c-${++seq}`;

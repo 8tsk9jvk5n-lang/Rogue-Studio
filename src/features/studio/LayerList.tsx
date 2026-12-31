@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Eye, EyeOff, Folder, Lock, LockOpen } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, Folder, Lock, LockOpen, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cx } from "../../components/ui";
 import type { PlacedLayer, SceneItem, SourceKind } from "../../lib/types";
@@ -33,6 +33,7 @@ interface RowProps {
   visible: boolean;
   locked: boolean;
   inFolder?: boolean;
+  missing?: boolean;
   fold?: ReactNode;
   marker: "before" | "after" | "into" | null;
   onPress: (e: ReactPointerEvent) => void;
@@ -45,7 +46,7 @@ interface RowProps {
   onLocked: () => void;
 }
 
-function Row({ row, name, icon: Icon, picked, visible, locked, inFolder, fold, marker, onPress, onPick, onMenu, renaming, onRenaming, onRename, onVisible, onLocked }: RowProps) {
+function Row({ row, name, icon: Icon, picked, visible, locked, inFolder, missing, fold, marker, onPress, onPick, onMenu, renaming, onRenaming, onRename, onVisible, onLocked }: RowProps) {
   const [draft, setText] = useState<string | null>(null);
   const setDraft = (v: string | null) => {
     setText(v);
@@ -114,6 +115,11 @@ function Row({ row, name, icon: Icon, picked, visible, locked, inFolder, fold, m
           className="h-6 min-w-0 flex-1 rounded border border-accent bg-bg px-1.5 text-sm text-fg outline-none"
         />
       )}
+      {missing && (
+        <span role="img" aria-label="The file is gone" title="The file is gone: it was moved, renamed or deleted. Choose it again in the properties." className="shrink-0 text-warning">
+          <TriangleAlert className="size-3.5" aria-hidden />
+        </span>
+      )}
       <button type="button" aria-label={`${locked ? "Unlock" : "Lock"} ${what}`} title={locked ? "Unlock" : "Lock"} className={cx(button, !locked && quiet)} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onLocked(); }}>
         {locked ? <Lock className="size-3.5" /> : <LockOpen className="size-3.5" />}
       </button>
@@ -125,11 +131,13 @@ function Row({ row, name, icon: Icon, picked, visible, locked, inFolder, fold, m
 }
 
 /** The layers of a scene, top layer first, with folders. Drag to move them. */
-export function LayerList({ items, order, icons, picked, renaming, onPick, onMenu, onRenaming, onArrange, onItem, onRenameFolder, onFolder }: {
+export function LayerList({ items, order, icons, missing, picked, renaming, onPick, onMenu, onRenaming, onArrange, onItem, onRenameFolder, onFolder }: {
   items: SceneItem[];
   /** Top first. */
   order: PlacedLayer[];
   icons: Record<SourceKind, { icon: ComponentType<{ className?: string }> }>;
+  /** Layers whose file is gone. */
+  missing: string[];
   picked: Picked | null;
   /** The row whose name is being changed, when that was asked for from a menu. */
   renaming: Picked | null;
@@ -207,6 +215,7 @@ export function LayerList({ items, order, icons, picked, renaming, onPick, onMen
         visible={it.visible}
         locked={it.locked}
         inFolder={inFolder}
+        missing={missing.includes(id)}
         marker={markerOf(row)}
         onPress={(e) => press(e, row)}
         onPick={() => onPick(row)}

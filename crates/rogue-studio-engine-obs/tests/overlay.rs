@@ -11,14 +11,14 @@ use rogue_studio_core::media::*;
 use rogue_studio_core::settings::ProfileTemplate;
 use rogue_studio_engine_obs::{ObsConfig, ObsEngine};
 
-/// Average colour of an 8×8 block of a preview JPEG (640×360), centred at (x, y).
+/// Average colour of an 8×8 block of a preview JPEG, taken as 640×360, centred at (x, y).
 fn rgb_at(jpeg: &[u8], dir: &Path, x: u32, y: u32) -> (u8, u8, u8) {
     let f = dir.join("frame.jpg");
     std::fs::write(&f, jpeg).unwrap();
     let out = Command::new("ffmpeg")
         .args(["-hide_banner", "-loglevel", "error", "-i"])
         .arg(&f)
-        .args(["-vf", &format!("crop=8:8:{}:{},scale=1:1", x - 4, y - 4), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+        .args(["-vf", &format!("scale=640:360,crop=8:8:{}:{},scale=1:1", x - 4, y - 4), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
         .output()
         .unwrap();
     (out.stdout[0], out.stdout[1], out.stdout[2])

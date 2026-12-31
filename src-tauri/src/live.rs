@@ -280,6 +280,7 @@ pub(crate) fn go_live_now(state: &AppState, live: &LiveState, ids: Option<Vec<St
             "No destinations are switched on. Turn on at least one on the Destinations page."
         })));
     }
+    state.apply_waiting_profile();
     let engine_warning = state.push_program();
     let engine = state.engine();
     let mut failures = Vec::new();
@@ -344,6 +345,7 @@ pub(crate) fn end_live_now(state: &AppState, live: &LiveState, ids: Option<Vec<S
     for id in &targets {
         state.engine().stop_output(id).map_err(payload)?;
     }
+    state.apply_waiting_profile();
     {
         let mut l = lock(live);
         for id in &targets {

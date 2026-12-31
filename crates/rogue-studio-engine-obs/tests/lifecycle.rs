@@ -22,7 +22,7 @@ fn start_and_shutdown_cleanly() {
     engine.set_preview(true).unwrap();
     std::thread::sleep(Duration::from_millis(1500));
     let a = engine.preview_frame().expect("preview frame");
-    assert_eq!((a.width, a.height), (640, 360));
+    assert_eq!((a.width, a.height), (960, 540));
     assert_eq!(&a.jpeg[..2], &[0xFF, 0xD8], "JPEG start marker");
     assert_eq!(&a.jpeg[a.jpeg.len() - 2..], &[0xFF, 0xD9], "JPEG end marker");
     std::fs::write(tmp.path().join("preview.jpg"), &*a.jpeg).unwrap();

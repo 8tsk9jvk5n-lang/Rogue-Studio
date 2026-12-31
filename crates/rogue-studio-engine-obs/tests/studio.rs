@@ -18,7 +18,7 @@ fn center_rgb(jpeg: &[u8], dir: &Path) -> (u8, u8, u8) {
     let out = Command::new("ffmpeg")
         .args(["-hide_banner", "-loglevel", "error", "-i"])
         .arg(&f)
-        .args(["-vf", "crop=8:8:316:176,scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+        .args(["-vf", "crop=8:8,scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
         .output()
         .unwrap();
     (out.stdout[0], out.stdout[1], out.stdout[2])

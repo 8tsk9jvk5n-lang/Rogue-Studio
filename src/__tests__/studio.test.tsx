@@ -13,7 +13,7 @@ async function openStudio() {
 describe("studio with a running engine", () => {
   it("shows the engine name and real device lists", async () => {
     await openStudio();
-    expect(screen.getAllByText("libobs 30.2.3").length).toBeGreaterThan(0);
+    expect(screen.getByTitle("Media engine: libobs 30.2.3")).toHaveTextContent("Ready");
     const row = screen.getByText("Displays").closest("li")!;
     await (await import("@testing-library/user-event")).default.setup().click(within(row).getByRole("button", { name: "Check" }));
     expect(await within(row).findByText(/Display 1 \(1920×1080\)/)).toBeInTheDocument();

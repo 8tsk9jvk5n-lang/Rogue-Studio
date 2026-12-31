@@ -146,7 +146,7 @@ step("the media engine starts", async () => {
     }
     assert.fail(msg);
   }
-  assert.ok(await anyVisible('//header//*[contains(text(), "libobs")]'), "the engine badge names libobs");
+  assert.ok(await anyVisible('//header//*[contains(@title, "libobs")]'), "the engine badge names libobs");
 });
 
 step("every section opens", async () => {

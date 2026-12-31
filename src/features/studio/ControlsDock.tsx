@@ -10,7 +10,7 @@ import { Dock } from "./Dock";
 /** The big buttons at the right, as in OBS. */
 export function ControlsDock({ studio, onStudio }: { studio: boolean; onStudio: (on: boolean) => void }) {
   const { navigate } = useReadyApp();
-  const { live, onAir, blocked } = useGoLive();
+  const { live, onAir, blocked, noPlace } = useGoLive();
   const rec = useRecording();
   const [ending, setEnding] = useState(false);
   const wide = "w-full justify-start [&>svg]:shrink-0";
@@ -18,8 +18,6 @@ export function ControlsDock({ studio, onStudio }: { studio: boolean; onStudio: 
     requestSettingsTab(tab);
     navigate("settings");
   };
-  // Nothing to stream to yet: the button brings you there.
-  const noPlace = !onAir && blocked !== null && live.destinations !== null && !live.destinations.some((d) => d.enabled);
   return (
     <Dock title="Controls">
       <div className="space-y-1.5 p-0.5">

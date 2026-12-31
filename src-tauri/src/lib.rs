@@ -229,6 +229,8 @@ pub fn run() {
             commands::remove_scene_item,
             commands::reorder_scene_items,
             commands::arrange_scene_items,
+            commands::profile_waits,
+            commands::restore_scene_items,
             commands::update_layer_folder,
             commands::get_scene_layout,
             commands::create_collection,
