@@ -55,6 +55,8 @@ pub fn input(kind: DeviceKind) -> InputMapping {
 pub const GAME_CAPTURE_ID: &str = "game_capture";
 /// win-wasapi's per-application audio (Windows 10 2004+).
 pub const APP_AUDIO_ID: &str = "wasapi_process_output_capture";
+/// obs-browser: a web page.
+pub const BROWSER_ID: &str = "browser_source";
 /// win-capture's window matching: 0 class, 1 title, 2 executable.
 pub const WINDOW_PRIORITY_EXE: i64 = 2;
 
@@ -136,7 +138,7 @@ pub const LIBRARY_CANDIDATES: &[&str] = &["libobs.so.30", "libobs.so.0", "libobs
 #[cfg(target_os = "windows")]
 pub const MODULE_ALLOWLIST: &[&str] = &[
     "image-source", "obs-ffmpeg", "obs-filters", "obs-outputs", "obs-transitions", "obs-x264", "rtmp-services",
-    "obs-text", "win-capture", "win-dshow", "win-wasapi", "obs-nvenc", "obs-qsv11", "coreaudio-encoder",
+    "obs-text", "win-capture", "win-dshow", "win-wasapi", "obs-nvenc", "obs-qsv11", "coreaudio-encoder", "obs-browser",
 ];
 #[cfg(target_os = "macos")]
 pub const MODULE_ALLOWLIST: &[&str] = &[
@@ -146,5 +148,5 @@ pub const MODULE_ALLOWLIST: &[&str] = &[
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub const MODULE_ALLOWLIST: &[&str] = &[
     "image-source", "obs-ffmpeg", "obs-filters", "obs-outputs", "obs-transitions", "obs-x264", "rtmp-services",
-    "text-freetype2", "linux-capture", "linux-pulseaudio", "linux-alsa", "linux-v4l2", "linux-pipewire",
+    "text-freetype2", "linux-capture", "linux-pulseaudio", "linux-alsa", "linux-v4l2", "linux-pipewire", "obs-browser",
 ];

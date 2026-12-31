@@ -60,6 +60,8 @@ fn meters_follow_volume_and_mute() {
 
     item.audio = AudioProps { volume_db: -20.0, ..Default::default() };
     engine.set_program(&ProgramSpec { items: vec![item.clone()] }).unwrap();
+    // The meter holds a peak for a moment.
+    std::thread::sleep(Duration::from_millis(300));
     let quiet = peak(&engine, &id);
     eprintln!("-20 dB fader peak: {quiet:.1} dBFS");
     assert!((unity - quiet - 20.0).abs() < 2.5, "fader lowers the level by ~20 dB ({unity} → {quiet})");

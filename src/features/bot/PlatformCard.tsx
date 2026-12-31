@@ -43,7 +43,7 @@ export const PLATFORM_INFO: Record<ChatPlatform, Info> = {
     readOnly: true,
     devUrl: "https://kick.com/settings/developer",
     steps: [
-      "Create an app with redirect URL http://localhost:39581/callback and the chat and moderation permissions.",
+      "Create an app with redirect URL http://localhost:39581/callback and the chat, moderation and “update channel” permissions.",
       "Paste its client ID and client secret.",
       "Sign in: your browser opens Kick and comes back to Rogue Studio.",
     ],

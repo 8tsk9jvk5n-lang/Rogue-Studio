@@ -93,6 +93,7 @@ export interface EngineCapabilities {
   audioInput: boolean;
   audioOutputCapture: boolean;
   applicationAudioCapture: boolean;
+  browser: boolean;
   rtmpOutput: boolean;
   recording: boolean;
   replayBuffer: boolean;
@@ -296,7 +297,8 @@ export type SourceSpec =
   | { kind: "gameCapture"; window: string | null; captureCursor: boolean }
   | { kind: "windowCapture"; window: string; captureCursor: boolean }
   /** Windows 10 (2004)+: one application's sound. */
-  | { kind: "applicationAudio"; window: string };
+  | { kind: "applicationAudio"; window: string }
+  | { kind: "browser"; url: string; css: string; width: number; height: number; closeWhenHidden: boolean };
 
 export type SourceKind = SourceSpec["kind"];
 
@@ -580,11 +582,25 @@ export interface BotOverview {
 export interface ChatLogEntry {
   seq: number;
   at: number;
-  kind: "chat" | "bot" | "mod" | "notice" | "error" | "test";
+  kind: "chat" | "bot" | "mod" | "event" | "notice" | "error" | "test";
   platform: ChatPlatform | null;
   user: string | null;
   role: Role | null;
   text: string;
+}
+export interface StreamCategory {
+  id: string;
+  name: string;
+}
+/** Title and category on one platform. */
+export interface StreamInfo {
+  platform: ChatPlatform;
+  name: string;
+  title: string;
+  category: StreamCategory | null;
+  hasCategories: boolean;
+  /** Why it can't be changed now. */
+  problem: string | null;
 }
 export interface ChatLog {
   entries: ChatLogEntry[];

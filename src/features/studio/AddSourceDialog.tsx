@@ -5,6 +5,7 @@ import { Button, Dialog, Field, Notice, Segmented, Select, Spinner, TextInput, T
 import { toBackendError } from "../../lib/backend";
 import type { SourceKind, SourceSpec } from "../../lib/types";
 import { fileTitle } from "./FileField";
+import { NEW_PAGE, PageFields, pageAddress, pageName } from "./PageFields";
 import { KIND_META, KIND_ORDER, WINDOW_KINDS, WindowPicker, hexToRgba, useDevices, useOverlays, useWindows, windowLabel } from "./sourceKinds";
 
 /**
@@ -17,6 +18,7 @@ export function AddSourceDialog({ open, onClose, onAdd }: { open: boolean; onClo
   const kind = picked ?? "display";
   const [deviceId, setDeviceId] = useState("");
   const [color, setColor] = useState("#1a0c34");
+  const [page, setPage] = useState(NEW_PAGE);
   const [nameInput, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,6 +42,7 @@ export function AddSourceDialog({ open, onClose, onAdd }: { open: boolean; onClo
   useEffect(() => {
     setDeviceId("");
     setWindowId("");
+    setPage(NEW_PAGE);
     setError(null);
     setCursor(kind === "windowCapture");
   }, [kind]);
@@ -82,6 +85,10 @@ export function AddSourceDialog({ open, onClose, onAdd }: { open: boolean; onClo
       if (!id) return setError("Create an overlay on the Overlays page first.");
       spec = { kind, overlayId: id };
       if (!name.trim()) name = overlays?.find((o) => o.id === id)?.name ?? "";
+    } else if (kind === "browser") {
+      spec = { ...page, url: pageAddress(page.url) };
+      if (!spec.url) return setError("Paste the address of the page.");
+      if (!name.trim()) name = pageName(spec.url);
     } else {
       spec = { kind: "colorFill", rgba: hexToRgba(color) };
     }
@@ -196,6 +203,7 @@ export function AddSourceDialog({ open, onClose, onAdd }: { open: boolean; onClo
           </Field>
         )
       )}
+      {kind === "browser" && <PageFields value={NEW_PAGE} onChange={setPage} />}
       {kind === "colorFill" && (
         <Field label="Colour" htmlFor="as-color">
           <input id="as-color" type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-9 w-20 rounded border border-line-strong bg-bg" />

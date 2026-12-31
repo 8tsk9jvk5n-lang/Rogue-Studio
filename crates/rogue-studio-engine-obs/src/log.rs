@@ -18,6 +18,25 @@ unsafe extern "C" {
     fn vsnprintf(buf: *mut c_char, size: usize, fmt: *const c_char, args: *mut c_void) -> c_int;
 }
 
+/// Only the site of every web address: a web page source has a private code in
+/// its address, anywhere after the site.
+fn short_links(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("http://").into_iter().chain(rest.find("https://")).min() {
+        let site = at + rest[at..].find("://").map_or(0, |i| i + 3);
+        let end = |from: usize, stop: &[char]| rest[from..].find(|c: char| c.is_whitespace() || stop.contains(&c)).map_or(rest.len(), |i| from + i);
+        let host = end(site, &['/', '?', '#', '"', '\'', ')']);
+        let whole = end(host, &['"', '\'', ')']);
+        out.push_str(&rest[..host]);
+        if whole > host + 1 {
+            out.push_str("/…");
+        }
+        rest = &rest[whole..];
+    }
+    out + rest
+}
+
 pub unsafe extern "C" fn handler(level: c_int, msg: *const c_char, args: *mut c_void, _param: *mut c_void) {
     if msg.is_null() {
         return;
@@ -32,7 +51,7 @@ pub unsafe extern "C" fn handler(level: c_int, msg: *const c_char, args: *mut c_
         }
         CStr::from_ptr(buf.as_ptr()).to_string_lossy().into_owned()
     };
-    let text = sanitize(text.trim_end());
+    let text = short_links(&sanitize(text.trim_end()));
     if text.is_empty() {
         return;
     }
@@ -41,5 +60,20 @@ pub unsafe extern "C" fn handler(level: c_int, msg: *const c_char, args: *mut c_
         l if l <= LOG_WARNING => tracing::warn!(target: "libobs", "{text}"),
         l if l <= LOG_INFO => tracing::info!(target: "libobs", "{text}"),
         _ => tracing::debug!(target: "libobs", "{text}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::short_links;
+
+    #[test]
+    fn web_addresses_keep_only_the_site() {
+        assert_eq!(
+            short_links("[obs-browser: 'Alerts'] Error: no (https://streamelements.com/overlay/abc/SECRET:12) then http://a.b?x=SECRET end"),
+            "[obs-browser: 'Alerts'] Error: no (https://streamelements.com/…) then http://a.b/… end"
+        );
+        assert_eq!(short_links("see https://obsproject.com and more"), "see https://obsproject.com and more");
+        assert_eq!(short_links("nothing"), "nothing");
     }
 }

@@ -300,7 +300,7 @@ async fn kick_chat_feed_and_official_api() {
 #[tokio::test(flavor = "multi_thread")]
 async fn kick_read_only_and_pkce_sign_in() {
     let a = kick::authorize_url(&kick::Endpoints::default(), "my client");
-    assert!(a.url.starts_with("https://id.kick.com/oauth/authorize?response_type=code&client_id=my%20client&redirect_uri=http%3A%2F%2Flocalhost%3A39581%2Fcallback&scope=user%3Aread%20channel%3Aread%20chat%3Awrite%20moderation%3Aban%20moderation%3Achat_message%3Amanage"));
+    assert!(a.url.starts_with("https://id.kick.com/oauth/authorize?response_type=code&client_id=my%20client&redirect_uri=http%3A%2F%2Flocalhost%3A39581%2Fcallback&scope=user%3Aread%20channel%3Aread%20channel%3Awrite%20chat%3Awrite%20moderation%3Aban%20moderation%3Achat_message%3Amanage"));
     assert!(a.url.contains("code_challenge_method=S256") && a.url.contains(&format!("state={}", a.state)));
     assert!(a.verifier.len() >= 43);
 

@@ -15,6 +15,7 @@ const CAPABILITY_LABELS: [keyof Omit<EngineCapabilities, "hardwareEncoders">, st
   ["audioInput", "Microphone input"],
   ["audioOutputCapture", "Desktop audio"],
   ["applicationAudioCapture", "Per-application audio"],
+  ["browser", "Web pages"],
   ["rtmpOutput", "RTMP output"],
   ["recording", "Recording"],
   ["replayBuffer", "Replay buffer"],

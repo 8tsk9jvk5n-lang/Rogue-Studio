@@ -25,6 +25,13 @@ These happen without you setting anything up:
 - **Your streaming platforms and chats** (Twitch, YouTube, Kick, Facebook and
   any RTMP server you add): video goes to the servers you choose; chat, alerts
   and viewer counts come from the platforms you sign in to.
+- **Web pages you add to a scene.** They open like in a browser: that site
+  sees your internet address, and may keep cookies on your computer. The
+  address you paste is saved with your scenes, so it's also in your backups
+  and in a scene collection you export. Such a link often has a private code
+  in it: treat it like a password.
+- **Titles and categories.** Only when you open *Title & category* or save
+  there, Rogue Studio asks the platforms you signed in to.
 - **Integrations you connect** (for example Pulsoid, HypeRate, Crowd Control,
   Tiltify, Extra Life, Discord, VTube Studio): only after you connect them,
   and only with that service.

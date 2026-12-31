@@ -20,6 +20,7 @@ pub mod facebook;
 pub mod helix;
 pub mod irc;
 pub mod kick;
+pub mod stream_info;
 pub mod twitch;
 pub mod youtube;
 

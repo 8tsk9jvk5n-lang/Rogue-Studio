@@ -27,6 +27,12 @@ const PLUGINS = {
   macos: ["image-source", "obs-ffmpeg", "obs-filters", "obs-outputs", "obs-transitions", "obs-x264", "rtmp-services", "text-freetype2", "mac-capture", "mac-avcapture", "mac-videotoolbox", "coreaudio-encoder"],
 };
 
+// Chromium's own interface texts are in locales/; the program only needs one.
+const BROWSER_FILES = [
+  "obs-browser.dll", "obs-browser-page.exe", "libcef.dll", "chrome_elf.dll", "libEGL.dll", "libGLESv2.dll", "icudtl.dat", "resources.pak",
+  "chrome_100_percent.pak", "chrome_200_percent.pak", "snapshot_blob.bin", "v8_context_snapshot.bin", "locales/en-US.pak",
+];
+
 const root = resolve(import.meta.dirname, "..");
 const arg = (name) => {
   const i = process.argv.indexOf(name);
@@ -69,8 +75,8 @@ function extractWindows() {
   else execFileSync("unzip", ["-q", archive, "-d", unpacked], { stdio: "inherit" });
   const out = join(root, "src-tauri", "obs");
   rmSync(out, { recursive: true, force: true });
-  // OBS's own UI (Qt, obs64.exe, frontend API) is not needed: Rogue Studio
-  // only loads libobs and the allowlisted plugins.
+  // OBS's own UI (obs64.exe and most of Qt) is not needed: Rogue Studio only
+  // loads libobs and the allowlisted plugins.
   const skip = /(\.pdb|obs64\.exe|[\\/]Qt6[^\\/]*\.dll|obs-frontend-api\.dll|obs-scripting\.dll|[\\/](iconengines|imageformats|platforms|styles)([\\/]|$))$/i;
   cpSync(join(unpacked, "bin", "64bit"), join(out, "bin", "64bit"), { recursive: true, filter: (p) => !skip.test(p) });
   cpSync(join(unpacked, "data", "libobs"), join(out, "data", "libobs"), { recursive: true });
@@ -81,6 +87,13 @@ function extractWindows() {
     const data = join(unpacked, "data", "obs-plugins", name);
     if (existsSync(data)) cpSync(data, join(out, "data", "obs-plugins", name), { recursive: true, filter: (p) => !p.endsWith(".pdb") });
   }
+  // Web pages in a scene: obs-browser with Chromium (CEF), and the libraries
+  // it's linked to. OBS's own windows stay out; only their code is loaded.
+  const from = join(unpacked, "obs-plugins", "64bit");
+  const to = join(out, "obs-plugins", "64bit");
+  for (const f of BROWSER_FILES) cpSync(join(from, f), join(to, f), { recursive: true });
+  cpSync(join(unpacked, "data", "obs-plugins", "obs-browser"), join(out, "data", "obs-plugins", "obs-browser"), { recursive: true });
+  for (const f of ["Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "obs-frontend-api.dll"]) cpSync(join(unpacked, "bin", "64bit", f), join(out, "bin", "64bit", f));
   // Recording/replay helper: libobs looks for it next to the app executable,
   // so development builds need a copy beside target/<profile>/rogue-studio.exe.
   for (const profile of ["debug", "release"]) {

@@ -65,6 +65,8 @@ import type {
   GoLiveResult,
   LiveStatus,
   PlatformInfo,
+  StreamCategory,
+  StreamInfo,
   StreamSession,
   EngineStatus,
   ErrorPayload,
@@ -189,6 +191,11 @@ export interface Backend {
   getChatLog(after: number): Promise<ChatLog>;
   /** To one platform, or every chat that can send when `platform` is omitted. */
   botSay(text: string, platform?: ChatPlatform): Promise<void>;
+  /** Every signed-in platform whose title can be changed. */
+  getStreamInfo(): Promise<StreamInfo[]>;
+  searchStreamCategories(platform: ChatPlatform, query: string): Promise<StreamCategory[]>;
+  /** null leaves it as it is. */
+  setStreamInfo(platform: ChatPlatform, title: string | null, categoryId: string | null): Promise<void>;
   /** Runs text through the bot as a pretend viewer; nothing reaches Twitch. */
   botTestMessage(text: string, role: Role): Promise<void>;
   /** The secret (client secret / client token) goes to the system keychain and is never returned. */
@@ -447,6 +454,9 @@ export const tauriBackend: Backend = {
   botDisconnect: (platform) => call("bot_disconnect", { platform }),
   getChatLog: (after) => call("get_chat_log", { after }),
   botSay: (text, platform) => call("bot_say", { text, platform: platform ?? null }),
+  getStreamInfo: () => call("get_stream_info"),
+  searchStreamCategories: (platform, query) => call("search_stream_categories", { platform, query }),
+  setStreamInfo: (platform, title, categoryId) => call("set_stream_info", { platform, title, categoryId }),
   botTestMessage: (text, role) => call("bot_test_message", { text, role }),
   botSetCredentials: (platform, clientId, secret) => call("bot_set_credentials", { platform, clientId, secret }),
   botSetOption: (platform, key, value) => call("bot_set_option", { platform, key, value }),

@@ -29,6 +29,26 @@ Everything in a scene is a source. The top of the list is drawn on top.
 A new scene opens at once. While you stream or record it doesn't: viewers
 would see it empty.
 
+## Chat, title and category
+
+- **Show chat** at the top puts the chat of every connected platform next to
+  the preview. Choosing a source shows its properties under the chat.
+- **Title & category** under **Controls** changes them on Twitch, YouTube
+  (title) and Kick, before or while you're live. See [PLATFORMS.md](PLATFORMS.md).
+
+## Web pages
+
+**+** under **Sources**, then **Web page**: paste the browser source link of
+StreamElements, Streamlabs or another service. The page is see-through where
+it's empty, and its sound has its own channel in the mixer.
+
+- Windows only for now: on a Mac, OBS's part for this needs OBS's own
+  interface around it.
+- It draws pages with the same Chromium as OBS 30.2. Only add pages you trust.
+- Pages can't read or steer Rogue Studio.
+- The link often has a private code in it. It's in your backups and in a scene
+  collection you export, and stays out of the log.
+
 ## Sound
 
 - **+** under **Audio mixer** shows everything on your computer that can make

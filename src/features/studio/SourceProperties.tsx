@@ -5,6 +5,7 @@ import { Button, Field, Notice, Segmented, Select, TextInput, Toggle } from "../
 import type { SceneItem, ScenesState, SourceSpec, Transform } from "../../lib/types";
 import { FileField } from "./FileField";
 import { FiltersSection } from "./FiltersSection";
+import { PageFields } from "./PageFields";
 import { KIND_META, WINDOW_KINDS, WindowPicker, deviceIdOf, useDevices, useWindows, withDevice } from "./sourceKinds";
 
 function OverlaySourceInfo({ overlayId }: { overlayId: string }) {
@@ -117,6 +118,7 @@ export function PropertiesPanel({ item, missing, run }: { item: SceneItem; /** I
         />
       )}
       {item.source.kind === "overlay" && <OverlaySourceInfo overlayId={item.source.overlayId} />}
+      {item.source.kind === "browser" && <PageFields key={item.id} value={item.source} disabled={item.locked} onSave={(source) => void run(() => backend.updateSceneItem(item.id, { source }))} />}
       {item.source.kind === "gameCapture" && <GameSettings key={item.id} item={item} source={item.source} windows={windows} run={run} />}
       {item.source.kind === "windowCapture" && (() => {
         const src = item.source;
@@ -181,7 +183,7 @@ export function PropertiesPanel({ item, missing, run }: { item: SceneItem; /** I
           {!isPro && !t.fit && <p className="text-xs text-muted">Drag it in the preview to move or resize it. Pro mode has the exact numbers.</p>}
         </>
       )}
-      {(isAudio || item.source.kind === "mediaFile") && <p className="text-xs text-muted">Volume, mute, monitoring and tracks are on the Audio page.</p>}
+      {(isAudio || item.source.kind === "mediaFile" || item.source.kind === "browser") && <p className="text-xs text-muted">Volume, mute, monitoring and tracks are on the Audio page.</p>}
       <FiltersSection item={item} onSave={(filters) => run(() => backend.updateSceneItem(item.id, { filters }))} />
     </div>
   );

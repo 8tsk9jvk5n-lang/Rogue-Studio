@@ -221,3 +221,105 @@ describe("the sound check before going live", () => {
     expect(db.live.size).toBe(0);
   });
 });
+
+describe("chat in Studio", () => {
+  const studio = async (change?: (db: ReturnType<typeof renderApp>["db"]) => void) => {
+    localStorage.clear();
+    const r = renderApp({ engineReady: true });
+    change?.(r.db);
+    await screen.findByRole("heading", { name: "Overview", level: 1 });
+    await r.user.click(nav().getByRole("button", { name: "Studio" }));
+    await screen.findByRole("heading", { name: "Studio", level: 1 });
+    return r;
+  };
+
+  it("leads to connecting a chat when there's none", async () => {
+    const { user } = await studio();
+    expect(screen.queryByRole("region", { name: "Chat" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show chat" }));
+    await user.click(await within(screen.getByRole("region", { name: "Chat" })).findByRole("button", { name: "Connect a chat" }));
+    expect(await screen.findByRole("heading", { name: "Bot & Commands", level: 1 })).toBeInTheDocument();
+  });
+
+  it("shows messages, sends one, and stays open next time", async () => {
+    const { user, db } = await studio((d) => {
+      d.bot.platforms.twitch.chatState = { state: "joined", readOnly: false };
+      d.bot.log.push({ seq: 1, at: Date.now(), kind: "chat", platform: "twitch", user: "Pixie", role: "everyone", text: "hello there" });
+    });
+    await user.click(screen.getByRole("button", { name: "Show chat" }));
+    const chat = within(screen.getByRole("region", { name: "Chat" }));
+    expect(await chat.findByText("hello there")).toBeInTheDocument();
+    await user.type(chat.getByLabelText("Message to every chat"), "welcome{Enter}");
+    await waitFor(() => expect(db.bot.said).toContainEqual(["twitch", "welcome"]));
+    expect(localStorage.getItem("studio-chat-open")).toBe("1");
+    // Properties come along once there's something to change.
+    expect(screen.queryByRole("region", { name: "Properties" })).toBeNull();
+    await user.click(within(screen.getByRole("region", { name: "Sources" })).getAllByText(/capture|Microphone|audio/i)[0]);
+    expect(await screen.findByRole("region", { name: "Properties" })).toBeInTheDocument();
+  });
+
+  const TWITCH = { platform: "twitch" as const, name: "Twitch", title: "Old", category: { id: "1", name: "Just Chatting" }, hasCategories: true, problem: null };
+  const YOUTUBE = { platform: "youtube" as const, name: "YouTube", title: "Old", category: null, hasCategories: false, problem: null };
+  const openInfo = async (user: ReturnType<typeof renderApp>["user"]) => {
+    await user.click(screen.getByRole("button", { name: "Title & category" }));
+    return within(await screen.findByRole("dialog", { name: "Title & category" }));
+  };
+
+  it("changes the title everywhere and the category where there is one", async () => {
+    const { user, db } = await studio((d) => (d.streamInfo = [TWITCH, YOUTUBE]));
+    const dlg = await openInfo(user);
+    const title = await dlg.findByLabelText("Title");
+    expect(title).toHaveValue("Old");
+    expect(dlg.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.clear(title);
+    await user.type(title, "New stream");
+    await user.type(dlg.getByLabelText("Category on Twitch"), "rus");
+    await user.click(await dlg.findByRole("button", { name: "Rust" }));
+    expect(dlg.queryByLabelText("Category on YouTube")).toBeNull();
+    await user.click(dlg.getByRole("button", { name: "Save" }));
+    expect(await dlg.findByText("Saved.")).toBeInTheDocument();
+    expect(db.streamInfoSet).toEqual([["twitch", "New stream", "2"], ["youtube", "New stream", null]]);
+  });
+
+  it("only sends what changed, and one that fails doesn't stop the other", async () => {
+    const { user, db } = await studio((d) => (d.streamInfo = [YOUTUBE, { ...TWITCH, title: "Different" }]));
+    const dlg = await openInfo(user);
+    expect(await dlg.findByText(/different titles now/)).toBeInTheDocument();
+    await user.type(dlg.getByLabelText("Category on Twitch"), "rust");
+    await user.click(await dlg.findByRole("button", { name: "Rust" }));
+    await user.click(dlg.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(db.streamInfoSet).toEqual([["twitch", null, "2"]]));
+    fireEvent.change(dlg.getByLabelText("Title"), { target: { value: "x".repeat(120) } });
+    await user.click(dlg.getByRole("button", { name: "Save" }));
+    expect(await dlg.findByText(/YouTube takes titles up to 100/)).toBeInTheDocument();
+    expect(db.streamInfoSet.at(-1)).toEqual(["twitch", "x".repeat(120), null]);
+  });
+
+  it("says why it can't, and where to go", async () => {
+    const { user } = await studio((d) => (d.streamInfo = [{ ...TWITCH, title: "", problem: "Sign in to Twitch again." }]));
+    const dlg = await openInfo(user);
+    expect(await dlg.findByText("Sign in to Twitch again.")).toBeInTheDocument();
+    expect(dlg.queryByLabelText("Title")).toBeNull();
+    await user.click(dlg.getByRole("button", { name: "Open Bot & Commands" }));
+    expect(await screen.findByRole("heading", { name: "Bot & Commands", level: 1 })).toBeInTheDocument();
+  });
+
+  it("adds a web page, with its sound in the mixer, and changes it", async () => {
+    const { user, db } = await studio();
+    await user.click(screen.getByRole("button", { name: "Add source" }));
+    await user.click(await screen.findByRole("button", { name: "Web page" }));
+    const dlg = within(screen.getByRole("dialog"));
+    await user.click(dlg.getByRole("button", { name: "Add" }));
+    expect(await dlg.findByText("Paste the address of the page.")).toBeInTheDocument();
+    await user.click(dlg.getByLabelText("Address of the page"));
+    await user.paste("  streamelements.com/overlay/abc/def ");
+    await user.click(dlg.getByRole("button", { name: "Add" }));
+    const page = () => db.collections[0].scenes[0].items.find((i) => i.source.kind === "browser");
+    await waitFor(() => expect(page()).toMatchObject({ name: "streamelements.com", source: { url: "https://streamelements.com/overlay/abc/def", width: 800, height: 600, css: "", closeWhenHidden: false } }));
+    expect(await within(screen.getByRole("region", { name: "Audio mixer" })).findByText("streamelements.com")).toBeInTheDocument();
+    const props = within(await screen.findByRole("region", { name: "Properties" }));
+    fireEvent.change(await props.findByLabelText("Width"), { target: { value: "1920" } });
+    await user.click(props.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(page()?.source).toMatchObject({ width: 1920, height: 600 }));
+  });
+});

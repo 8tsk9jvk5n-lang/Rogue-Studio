@@ -48,10 +48,10 @@ type CmdResult<T> = Result<T, ErrorPayload>;
 fn payload(e: CoreError) -> ErrorPayload {
     ErrorPayload::from(&e)
 }
-fn err(msg: impl Into<String>) -> ErrorPayload {
+pub(crate) fn err(msg: impl Into<String>) -> ErrorPayload {
     payload(CoreError::Engine(msg.into()))
 }
-fn invalid(msg: impl Into<String>) -> ErrorPayload {
+pub(crate) fn invalid(msg: impl Into<String>) -> ErrorPayload {
     payload(CoreError::validation(msg))
 }
 
@@ -263,7 +263,7 @@ impl Inner {
     }
 }
 
-fn settings(state: &AppState, p: Platform) -> CmdResult<PlatformSettings> {
+pub(crate) fn settings(state: &AppState, p: Platform) -> CmdResult<PlatformSettings> {
     state.with_db(|db| Ok(store::get(db.conn(), p.key())?.unwrap_or_default()))
 }
 
@@ -271,11 +271,11 @@ fn save_settings(state: &AppState, p: Platform, s: &PlatformSettings) -> CmdResu
     state.with_db(|db| store::set(db.conn(), p.key(), s))
 }
 
-fn secret(state: &AppState, p: Platform, what: &str) -> Option<SecretString> {
+pub(crate) fn secret(state: &AppState, p: Platform, what: &str) -> Option<SecretString> {
     state.secrets.get(&p.secret(what)).ok().flatten()
 }
 
-fn store_tokens(state: &AppState, p: Platform, t: &Tokens) -> CmdResult<()> {
+pub(crate) fn store_tokens(state: &AppState, p: Platform, t: &Tokens) -> CmdResult<()> {
     state.secrets.set(&p.secret("access-token"), &t.access).map_err(payload)?;
     if let Some(r) = &t.refresh {
         state.secrets.set(&p.secret("refresh-token"), r).map_err(payload)?;
@@ -283,11 +283,11 @@ fn store_tokens(state: &AppState, p: Platform, t: &Tokens) -> CmdResult<()> {
     Ok(())
 }
 
-fn tokens(state: &AppState, p: Platform) -> Option<Tokens> {
+pub(crate) fn tokens(state: &AppState, p: Platform) -> Option<Tokens> {
     Some(Tokens { access: secret(state, p, "access-token")?, refresh: secret(state, p, "refresh-token") })
 }
 
-fn signed_in(state: &AppState, p: Platform, s: &PlatformSettings) -> bool {
+pub(crate) fn signed_in(state: &AppState, p: Platform, s: &PlatformSettings) -> bool {
     s.login.is_some()
         && match p {
             Platform::Facebook => secret(state, p, "page-token").is_some(),
@@ -344,7 +344,7 @@ pub fn shutdown(app: &AppHandle) {
 
 // ------------------------------------------------------------- Twitch tokens
 
-async fn twitch_token(state: &AppState, ep: &Endpoints, client_id: &str) -> Result<(SecretString, auth::Validated), ErrorPayload> {
+pub(crate) async fn twitch_token(state: &AppState, ep: &Endpoints, client_id: &str) -> Result<(SecretString, auth::Validated), ErrorPayload> {
     let p = Platform::Twitch;
     let tok = secret(state, p, "access-token").ok_or_else(|| err("Sign in with Twitch first."))?;
     match auth::validate(ep, &tok).await {
@@ -745,7 +745,7 @@ fn overview(state: &AppState, bot: &BotState) -> CmdResult<BotOverview> {
     Ok(BotOverview { platforms, commands: cfg.commands, builtins: commands::BUILTINS, timers: cfg.timers, moderation: cfg.moderation, loyalty: cfg.loyalty, giveaway })
 }
 
-fn platform(key: &str) -> CmdResult<Platform> {
+pub(crate) fn platform(key: &str) -> CmdResult<Platform> {
     Platform::from_key(key).ok_or_else(|| invalid("Unknown platform."))
 }
 

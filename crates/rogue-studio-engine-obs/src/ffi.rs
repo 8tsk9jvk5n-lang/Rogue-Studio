@@ -222,6 +222,7 @@ obs_api! {
     fn obs_data_set_string(Ptr, *const c_char, *const c_char);
     fn obs_data_set_int(Ptr, *const c_char, i64);
     fn obs_data_set_bool(Ptr, *const c_char, bool);
+    fn obs_get_private_data() -> Ptr;
     fn obs_data_set_double(Ptr, *const c_char, f64);
     fn obs_transition_set(Ptr, Ptr);
     fn obs_transition_start(Ptr, c_int, u32, Ptr) -> bool;

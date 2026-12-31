@@ -11,9 +11,10 @@ use crate::Endpoints;
 
 /// What the bot needs: read and send chat, delete messages, time users out.
 /// Chat and moderation, plus reading followers, subscriptions and cheers for
-/// overlay alerts (Milestone 6). Older sign-ins without the last three still
-/// work for chat; alerts then ask to sign in again.
-pub const SCOPES: &str = "chat:read chat:edit moderator:manage:chat_messages moderator:manage:banned_users moderator:read:followers channel:read:subscriptions bits:read";
+/// overlay alerts (Milestone 6), and changing the title and category. Older
+/// sign-ins without the last ones still work for chat; the rest then asks to
+/// sign in again.
+pub const SCOPES: &str = "chat:read chat:edit moderator:manage:chat_messages moderator:manage:banned_users moderator:read:followers channel:read:subscriptions bits:read channel:manage:broadcast";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceCode {

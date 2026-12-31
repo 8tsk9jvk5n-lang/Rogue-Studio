@@ -62,6 +62,8 @@ pub struct EngineCapabilities {
     pub audio_input: bool,
     pub audio_output_capture: bool,
     pub application_audio_capture: bool,
+    /// Web pages in a scene.
+    pub browser: bool,
     pub rtmp_output: bool,
     pub recording: bool,
     pub replay_buffer: bool,
@@ -134,6 +136,24 @@ pub enum SourceSpec {
     },
     /// Windows 10 (2004) and later: the sound of one application only.
     ApplicationAudio { window: String },
+    /// A web page, such as an alert box or chat widget. Its sound goes to the mixer.
+    Browser {
+        url: String,
+        /// Style of the page, on top of its own.
+        #[serde(default)]
+        css: String,
+        width: u32,
+        height: u32,
+        /// Closes the page while it can't be seen; it loads again afterwards.
+        #[serde(default)]
+        close_when_hidden: bool,
+    },
+}
+
+/// A page on the web, or a file on this computer.
+fn is_page_address(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    ["https://", "http://", "file:///"].iter().any(|s| lower.len() > s.len() && lower.starts_with(s)) && !url.trim().contains(char::is_whitespace)
 }
 
 fn yes() -> bool {
@@ -148,7 +168,7 @@ impl SourceSpec {
 
     /// Sources that produce sound and appear in the audio mixer.
     pub fn has_audio(&self) -> bool {
-        self.is_audio() || matches!(self, SourceSpec::MediaFile { .. })
+        self.is_audio() || matches!(self, SourceSpec::MediaFile { .. } | SourceSpec::Browser { .. })
     }
 
     pub fn validate(&self) -> CoreResult<()> {
@@ -165,6 +185,10 @@ impl SourceSpec {
             SourceSpec::Overlay { overlay_id } if overlay_id.trim().is_empty() => Err(CoreError::validation("Choose an overlay.")),
             SourceSpec::WindowCapture { window, .. } if window.trim().is_empty() => Err(CoreError::validation("Choose a window.")),
             SourceSpec::ApplicationAudio { window } if window.trim().is_empty() => Err(CoreError::validation("Choose an application.")),
+            SourceSpec::Browser { url, .. } if !is_page_address(url) => Err(CoreError::validation("Paste the whole address of the page, starting with https://.")),
+            SourceSpec::Browser { width, height, .. } if !(16..=7680).contains(width) || !(16..=4320).contains(height) => {
+                Err(CoreError::validation("The size of the page must be between 16 × 16 and 7680 × 4320."))
+            }
             SourceSpec::GameCapture { window: Some(w), .. } if w.trim().is_empty() => Err(CoreError::validation("Choose a game window, or capture any fullscreen game.")),
             _ => Ok(()),
         }
@@ -881,6 +905,14 @@ mod tests {
         assert!(SourceSpec::MediaFile { path: "/clips/a.mp4".into(), looping: true }.has_audio());
         assert!(SourceSpec::WindowCapture { window: " ".into(), capture_cursor: true }.validate().is_err());
         assert!(SourceSpec::ApplicationAudio { window: String::new() }.validate().is_err());
+        let page = |url: &str, width| SourceSpec::Browser { url: url.into(), css: String::new(), width, height: 600, close_when_hidden: false };
+        assert!(page("https://example.com/alerts?token=1", 800).validate().is_ok());
+        assert!(page("file:///C:/overlays/a.html", 800).validate().is_ok());
+        assert!(page("https://example.com", 800).has_audio());
+        for bad in ["", "example.com", "https://", "javascript:alert(1)", "https://a b"] {
+            assert!(page(bad, 800).validate().is_err(), "{bad}");
+        }
+        assert!(page("https://example.com", 0).validate().is_err());
         assert!(SourceSpec::GameCapture { window: Some(String::new()), capture_cursor: false }.validate().is_err());
         assert!(SourceSpec::GameCapture { window: None, capture_cursor: false }.validate().is_ok());
         assert!(SourceSpec::ApplicationAudio { window: "Spotify:Chrome_WidgetWin_0:Spotify.exe".into() }.is_audio());

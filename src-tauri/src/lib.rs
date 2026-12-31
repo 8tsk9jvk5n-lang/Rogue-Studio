@@ -4,6 +4,7 @@ mod about;
 mod automation;
 mod backups;
 mod bot;
+mod stream_info;
 mod closing;
 mod commands;
 mod crash;
@@ -374,6 +375,9 @@ pub fn run() {
             bot::get_chat_log,
             bot::bot_say,
             bot::bot_test_message,
+            stream_info::get_stream_info,
+            stream_info::search_stream_categories,
+            stream_info::set_stream_info,
             bot::bot_set_credentials,
             bot::bot_set_option,
             bot::bot_start_sign_in,

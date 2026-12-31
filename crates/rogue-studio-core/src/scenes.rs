@@ -117,6 +117,7 @@ pub fn default_item_name(source: &SourceSpec) -> &'static str {
         SourceSpec::GameCapture { .. } => "Game capture",
         SourceSpec::WindowCapture { .. } => "Window capture",
         SourceSpec::ApplicationAudio { .. } => "Application audio",
+        SourceSpec::Browser { .. } => "Web page",
     }
 }
 

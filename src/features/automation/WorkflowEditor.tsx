@@ -98,7 +98,7 @@ function SceneSelect({ id, label, value, onChange, scenes, any }: { id: string; 
 
 function ItemSelect({ value, onChange, scene, audioOnly, mixer = [] }: { value: string; onChange: (v: string) => void; scene: Scene | undefined; audioOnly?: boolean; mixer?: SceneItem[] }) {
   const id = fid("item");
-  const items = (scene?.items ?? []).filter((i) => !audioOnly || ["microphone", "desktopAudio", "applicationAudio", "mediaFile"].includes(i.source.kind));
+  const items = (scene?.items ?? []).filter((i) => !audioOnly || ["microphone", "desktopAudio", "applicationAudio", "mediaFile", "browser"].includes(i.source.kind));
   return (
     <Field label="Source" htmlFor={id} hint={scene && items.length + mixer.length === 0 ? (audioOnly ? "This scene has no sources with sound." : "This scene has no sources.") : undefined}>
       <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} options={[{ value: "", label: "Choose a source…" }, ...mixer.map((i) => ({ value: i.id, label: `${i.name} (every scene)` })), ...[...items].reverse().map((i) => ({ value: i.id, label: i.name }))]} />

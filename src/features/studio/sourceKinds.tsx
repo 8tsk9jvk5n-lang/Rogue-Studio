@@ -1,6 +1,6 @@
 // What every kind of source is called and looks like, and the fields that let
 // somebody choose a window, a device or an overlay.
-import { AppWindow, AudioLines, Camera, Gamepad2, Image as ImageIcon, Layers, Mic, Monitor, Music, Palette, RefreshCw, Volume2 } from "lucide-react";
+import { AppWindow, AudioLines, Camera, Gamepad2, Globe, Image as ImageIcon, Layers, Mic, Monitor, Music, Palette, RefreshCw, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { Button, Field, Select, Spinner } from "../../components/ui";
@@ -19,9 +19,10 @@ export const KIND_META: Record<SourceKind, { label: string; hint: string; icon: 
   image: { label: "Image", hint: "Pictures from your computer", icon: ImageIcon },
   mediaFile: { label: "Video or sound", hint: "Files from your computer", icon: Music },
   colorFill: { label: "Colour", hint: "A plain background", icon: Palette },
+  browser: { label: "Web page", hint: "Alerts or chat from a link", icon: Globe, needs: "browser", unavailable: "not on this computer" },
   overlay: { label: "Overlay", hint: "Alerts, chat, goals", icon: Layers },
 };
-export const KIND_ORDER: SourceKind[] = ["display", "gameCapture", "windowCapture", "camera", "microphone", "desktopAudio", "applicationAudio", "image", "mediaFile", "colorFill", "overlay"];
+export const KIND_ORDER: SourceKind[] = ["display", "gameCapture", "windowCapture", "camera", "microphone", "desktopAudio", "applicationAudio", "image", "mediaFile", "colorFill", "overlay", "browser"];
 export const WINDOW_KINDS: SourceKind[] = ["gameCapture", "windowCapture", "applicationAudio"];
 
 /** A readable name for a saved window id (Windows "title:class:exe", Linux "id\r\nname\r\nclass", macOS a number). */

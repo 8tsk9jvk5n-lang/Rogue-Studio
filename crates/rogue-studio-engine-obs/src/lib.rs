@@ -401,6 +401,13 @@ impl ObsEngine {
             let c = cstr(name).map_err(|e| shutdown_on_err(fail(e.to_string())))?;
             unsafe { (api.obs_add_safe_module)(c.as_ptr()) };
         }
+        // Web pages drawn by the graphics card, as OBS does by default.
+        unsafe {
+            let d = (api.obs_get_private_data)();
+            let hw = cstr("BrowserHWAccel").unwrap_or_default();
+            (api.obs_data_set_bool)(d, hw.as_ptr(), true);
+            (api.obs_data_release)(d);
+        }
         #[cfg(target_os = "linux")]
         let loaded_explicitly = load_linux_modules(&api, config);
         #[cfg(not(target_os = "linux"))]
@@ -871,6 +878,23 @@ impl Inner {
                 d.str("window", window)?.int("priority", platform::WINDOW_PRIORITY_EXE)?;
                 self.create_source(platform::APP_AUDIO_ID, name, &d)
             }
+            SourceSpec::Browser { url, css, width, height, close_when_hidden } => {
+                if !self.input_types.iter().any(|t| t == platform::BROWSER_ID) {
+                    return Err(CoreError::Engine("Web pages aren't available in this version of Rogue Studio.".into()));
+                }
+                let d = self.data();
+                // obs-browser's own default makes the page see-through; a
+                // person's CSS comes on top. The page may not steer or read
+                // anything of the program (level 0).
+                d.str("url", url.trim())?
+                    .str("css", &format!("body {{ background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }}\n{css}"))?
+                    .int("width", *width as i64)?
+                    .int("height", *height as i64)?
+                    .bool("shutdown", *close_when_hidden)?
+                    .bool("reroute_audio", true)?
+                    .int("webpage_control_level", 0)?;
+                self.create_source(platform::BROWSER_ID, name, &d)
+            }
             SourceSpec::Overlay { overlay_id } => {
                 let d = self.data();
                 d.str(overlay::SETTING, overlay_id)?;
@@ -936,6 +960,7 @@ impl MediaEngine for ObsEngine {
                 audio_input: i.has_input(DeviceKind::Microphone),
                 audio_output_capture: i.has_input(DeviceKind::AudioOutput),
                 application_audio_capture: i.input_types.iter().any(|t| t == platform::APP_AUDIO_ID),
+                browser: i.input_types.iter().any(|t| t == platform::BROWSER_ID),
                 rtmp_output: has_out("rtmp_output"),
                 recording: has_out("ffmpeg_muxer"),
                 replay_buffer: has_out("replay_buffer"),

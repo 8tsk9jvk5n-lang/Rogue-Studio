@@ -1,27 +1,16 @@
 import { Send } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useReadyApp } from "../../app/AppContext";
-import { Badge, Button, Card, cx, Notice, Select, TextInput } from "../../components/ui";
+import { Button, Card, Notice, Select, TextInput } from "../../components/ui";
 import { toBackendError } from "../../lib/backend";
-import type { ChatLogEntry, ChatPlatform, ChatState, Role, SignIn } from "../../lib/types";
+import type { ChatPlatform, ChatState, Role, SignIn } from "../../lib/types";
+import { ChatLines, useChatLog } from "./chatLog";
 import { PlatformCard, TikTokCard } from "./PlatformCard";
 import { ROLES, type TabProps } from "./shared";
-import { keepSame, whileVisible } from "../../lib/visible";
-
-const KIND_STYLE: Record<ChatLogEntry["kind"], string> = {
-  chat: "text-fg",
-  test: "text-fg",
-  bot: "text-accent-bright",
-  mod: "text-warning",
-  notice: "text-muted italic",
-  error: "text-danger",
-};
-
-const SHORT: Record<ChatPlatform, string> = { twitch: "Twitch", youtube: "YouTube", kick: "Kick", facebook: "Facebook" };
+import { keepSame } from "../../lib/visible";
 
 export function ChatTab({ data, setData }: TabProps) {
   const { backend } = useReadyApp();
-  const [log, setLog] = useState<ChatLogEntry[]>([]);
   const [states, setStates] = useState<Record<string, ChatState>>(() => Object.fromEntries(data.platforms.map((p) => [p.id, p.chatState])));
   const [signIns, setSignIns] = useState<Record<string, SignIn>>(() => Object.fromEntries(data.platforms.map((p) => [p.id, p.signIn])));
   const [error, setError] = useState<string | null>(null);
@@ -29,39 +18,16 @@ export function ChatTab({ data, setData }: TabProps) {
   const [sayTo, setSayTo] = useState<"" | ChatPlatform>("");
   const [test, setTest] = useState("");
   const [testRole, setTestRole] = useState<Role>("everyone");
-  const after = useRef(0);
-  const bottom = useRef<HTMLDivElement>(null);
   const signInsRef = useRef(signIns);
   signInsRef.current = signIns;
 
-  // Live log: poll once a second while this tab is open.
-  useEffect(() => {
-    let alive = true;
-    const pull = () =>
-      backend
-        .getChatLog(after.current)
-        .then((l) => {
-          if (!alive) return;
-          if (l.entries.length) {
-            after.current = l.entries[l.entries.length - 1].seq;
-            setLog((old) => [...old, ...l.entries].slice(-300));
-          }
-          setStates((old) => keepSame(old, l.states));
-          const before = signInsRef.current;
-          const finished = Object.entries(l.signIn).some(([id, s]) => before[id]?.state !== s.state && (s.state === "done" || s.state === "choosePage"));
-          setSignIns((old) => keepSame(old, l.signIn));
-          if (finished) backend.getBot().then(setData).catch(() => {});
-        })
-        .catch(() => {});
-    void pull();
-    const stop = whileVisible(pull, 1000);
-    return () => {
-      alive = false;
-      stop();
-    };
-  }, [backend, setData]);
-
-  useEffect(() => bottom.current?.scrollIntoView?.({ block: "nearest" }), [log.length]);
+  const log = useChatLog((l) => {
+    setStates((old) => keepSame(old, l.states));
+    const before = signInsRef.current;
+    const finished = Object.entries(l.signIn).some(([id, s]) => before[id]?.state !== s.state && (s.state === "done" || s.state === "choosePage"));
+    setSignIns((old) => keepSame(old, l.signIn));
+    if (finished) backend.getBot().then(setData).catch(() => {});
+  });
 
   async function run(fn: () => Promise<void>) {
     setError(null);
@@ -94,21 +60,7 @@ export function ChatTab({ data, setData }: TabProps) {
       </div>
 
       <Card title="Chat" description="Every connected chat in one place: messages, bot replies and moderation as they happen.">
-        <div role="log" aria-label="Chat activity" className="h-[30rem] space-y-1 overflow-y-auto rounded-md bg-bg p-3 text-sm">
-          {log.length === 0 && <p className="text-xs text-faint">Nothing yet. Connect a chat, or try a command below.</p>}
-          {log.map((e) => (
-            <p key={e.seq} className={cx("break-words", KIND_STYLE[e.kind])}>
-              <span className="mr-2 font-mono text-[11px] text-faint">{new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-              {e.platform && <Badge className="mr-1 not-italic">{SHORT[e.platform]}</Badge>}
-              {e.kind === "bot" && <span className="mr-1 font-semibold">Bot:</span>}
-              {e.kind === "mod" && <span className="mr-1 font-semibold">Mod:</span>}
-              {e.kind === "test" && <Badge className="mr-1">test</Badge>}
-              {e.user && <span className="mr-1 font-semibold">{e.user}{e.kind === "mod" ? "" : ":"}</span>}
-              {e.text}
-            </p>
-          ))}
-          <div ref={bottom} />
-        </div>
+        <ChatLines log={log} label="Chat activity" empty="Nothing yet. Connect a chat, or try a command below." className="h-[30rem] rounded-md bg-bg p-3" />
         {error && <Notice tone="danger" title="Something went wrong" className="mt-3">{error}</Notice>}
         <form
           className="mt-3 flex gap-2"

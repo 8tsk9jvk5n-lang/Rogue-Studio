@@ -1,4 +1,4 @@
-import {
+import { MessageSquare,
   ArrowDown,
   ArrowDownToLine,
   ArrowUp,
@@ -33,6 +33,7 @@ import { keyOf } from "../audio/AddSoundMenu";
 import { useGoLive } from "../live/goLive";
 import { useRecording } from "../recordings/useRecording";
 import { AddSourceDialog } from "./AddSourceDialog";
+import { ChatPanel } from "./ChatPanel";
 import { ControlsDock } from "./ControlsDock";
 import { Dock, IconButton } from "./Dock";
 import { fileName, fileTitle } from "./FileField";
@@ -66,6 +67,22 @@ const DEVICES = new Set(["microphone", "desktopAudio"]);
 const SIZE_TRIES = 15;
 const SIZE_MS = 100;
 
+const CHAT_OPEN = "studio-chat-open";
+function chatWasOpen(): boolean {
+  try {
+    return localStorage.getItem(CHAT_OPEN) === "1";
+  } catch {
+    return false;
+  }
+}
+function rememberChat(open: boolean) {
+  try {
+    localStorage.setItem(CHAT_OPEN, open ? "1" : "0");
+  } catch {
+    // Then it's closed next time.
+  }
+}
+
 export function SceneEditor() {
   const { backend, isPro, engine, info } = useReadyApp();
   const { onAir } = useGoLive();
@@ -85,6 +102,7 @@ export function SceneEditor() {
   const [copied, setCopied] = useState<SceneItem | null>(null);
   const [histories, setHistories] = useState<Record<string, History>>({});
   const [details, setDetails] = useState(true);
+  const [chat, setChat] = useState(chatWasOpen);
   const [dropping, setDropping] = useState(false);
   const [nameDialog, setNameDialog] = useState<NameDialog>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -476,6 +494,18 @@ export function SceneEditor() {
             </Button>
           </div>
         )}
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-pressed={chat}
+          icon={<MessageSquare className="size-3.5" />}
+          onClick={() => {
+            setChat(!chat);
+            rememberChat(!chat);
+          }}
+        >
+          {chat ? "Hide chat" : "Show chat"}
+        </Button>
         <Button size="sm" variant="ghost" aria-pressed={details} icon={<PanelRight className="size-3.5" />} onClick={() => setDetails(!details)}>
           {details ? "Hide properties" : "Show properties"}
         </Button>
@@ -504,13 +534,19 @@ export function SceneEditor() {
             </div>
           )}
         </div>
-        {details && (
-          <section aria-label="Properties" className="flex w-72 shrink-0 flex-col rounded-lg border border-line bg-panel">
+        {(details || chat) && (
+          <div className="flex w-72 shrink-0 flex-col gap-2">
+            {chat && <ChatPanel className="flex-1" />}
+            {/* With nothing chosen, the chat has the room for itself. */}
+            {details && (!chat || selected || channel) && (
+          <section aria-label="Properties" className="flex min-h-0 flex-1 flex-col rounded-lg border border-line bg-panel">
             <h2 className="shrink-0 truncate border-b border-line px-3 py-2 text-xs font-semibold">{selected ?? channel ? `Properties of “${(selected ?? channel)!.name}”` : "Properties"}</h2>
             <div className="min-h-0 flex-1 overflow-y-auto p-3">
               {selected ? <PropertiesPanel item={selected} missing={layout?.missing.includes(selected.id) ?? false} run={run} /> : channel ? <PropertiesPanel item={channel} missing={false} run={run} /> : <p className="text-sm text-muted">Choose a source, in the list or in the preview, to change it here.</p>}
             </div>
           </section>
+            )}
+          </div>
         )}
       </div>
 

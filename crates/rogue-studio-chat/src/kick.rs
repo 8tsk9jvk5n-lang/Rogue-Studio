@@ -23,7 +23,7 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::common::{Outbound, PlatformHandle, RecentSent, Tokens, b64url, backoff, net_err, random_token, state, wait_or_stop};
 use crate::twitch::{ChatEvent, ChatState};
 
-pub const SCOPES: &str = "user:read channel:read chat:write moderation:ban moderation:chat_message:manage";
+pub const SCOPES: &str = "user:read channel:read channel:write chat:write moderation:ban moderation:chat_message:manage";
 /// Local address Kick sends the browser back to after sign-in. Register it in the Kick app.
 pub const REDIRECT_PORT: u16 = 39581;
 pub fn redirect_uri() -> String {

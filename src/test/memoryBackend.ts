@@ -50,7 +50,7 @@ const ENGINE: EngineStatus = {
   reason: "No media engine is bundled in this build.",
   capabilities: {
     cameraCapture: false, displayCapture: false, windowCapture: false, gameCapture: false, audioInput: false,
-    audioOutputCapture: false, applicationAudioCapture: false, rtmpOutput: false, recording: false, replayBuffer: false,
+    audioOutputCapture: false, applicationAudioCapture: false, browser: false, rtmpOutput: false, recording: false, replayBuffer: false,
     hardwareEncoders: [],
     videoEncoders: [],
   },
@@ -64,7 +64,7 @@ export const READY_ENGINE: EngineStatus = {
   state: "ready",
   capabilities: {
     cameraCapture: true, displayCapture: true, windowCapture: true, gameCapture: false, audioInput: true,
-    audioOutputCapture: true, applicationAudioCapture: false, rtmpOutput: true, recording: true, replayBuffer: true,
+    audioOutputCapture: true, applicationAudioCapture: false, browser: true, rtmpOutput: true, recording: true, replayBuffer: true,
     hardwareEncoders: ["jim_nvenc"],
     videoEncoders: ["jim_nvenc", "obs_x264"],
   },
@@ -75,7 +75,7 @@ const DEFAULT_A = { volumeDb: 0, muted: false, monitoring: "off" as const, track
 const DEFAULT_T: Transform = { fit: true, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, cropLeft: 0, cropTop: 0, cropRight: 0, cropBottom: 0 };
 const ITEM_NAMES: Record<SourceSpec["kind"], string> = {
   colorFill: "Colour", mediaFile: "Media", display: "Display capture", camera: "Camera", microphone: "Microphone", desktopAudio: "Desktop audio", image: "Image", overlay: "Overlay",
-  gameCapture: "Game capture", windowCapture: "Window capture", applicationAudio: "Application audio",
+  gameCapture: "Game capture", windowCapture: "Window capture", applicationAudio: "Application audio", browser: "Web page",
 };
 let seq = 0;
 
@@ -300,6 +300,8 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     /** What was opened outside the program. */
     opened: [] as string[],
     mixer: [] as SceneItem[],
+    streamInfo: [] as import("../lib/types").StreamInfo[],
+    streamInfoSet: [] as [string, string | null, string | null][],
     /** No device gives sound. */
     silent: false,
     /** Channels of a sound program, next to the standard output. */
@@ -599,7 +601,7 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     async getAudioLevels() {
       const sc = coll().scenes.find((x) => x.id === db.settings.activeSceneId)!;
       return [...db.mixer, ...sc.items]
-        .filter((i) => !db.silent && ["microphone", "desktopAudio", "mediaFile"].includes(i.source.kind))
+        .filter((i) => !db.silent && ["microphone", "desktopAudio", "mediaFile", "browser"].includes(i.source.kind))
         .map((i) => ({ id: i.id, muted: i.audio.muted, peakDb: [-12 + i.audio.volumeDb, -14 + i.audio.volumeDb], magnitudeDb: [-20 + i.audio.volumeDb, -22 + i.audio.volumeDb] }));
     },
     async setPreview(enabled) {
@@ -891,6 +893,16 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
       if (!targets.length) fail("engine", platform ? "The bot is connected read-only. Sign in so it can reply." : "No chat is connected with sign-in.");
       for (const t of targets) db.bot.said.push([t, text]);
       botLog("bot", null, text, null, platform ?? null);
+    },
+    async getStreamInfo() {
+      return clone(db.streamInfo);
+    },
+    async searchStreamCategories(_, query) {
+      return [{ id: "1", name: "Just Chatting" }, { id: "2", name: "Rust" }].filter((c) => c.name.toLowerCase().includes(query.toLowerCase()));
+    },
+    async setStreamInfo(platform, title, categoryId) {
+      if (title && platform === "youtube" && title.length > 100) fail("validation", "YouTube takes titles up to 100 characters.");
+      db.streamInfoSet.push([platform, title, categoryId]);
     },
     async botTestMessage(text, role) {
       botLog("test", `Test ${role}`, text, role);

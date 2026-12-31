@@ -50,7 +50,8 @@ tokens are kept in the OS keychain. Design: ADR-0007 and ADR-0008.
 
 1. At https://kick.com/settings/developer create an app with redirect URL
    `http://localhost:39581/callback` and the permissions for reading your
-   user and channel, writing chat, banning, and managing chat messages.
+   user and channel, updating your channel (`channel:write`, for the title
+   and category), writing chat, banning, and managing chat messages.
 2. Paste its client ID and client secret, then sign in: your browser opens
    Kick and returns to Rogue Studio.
 3. Enter your channel name. The chatroom number is found automatically; if
@@ -72,6 +73,19 @@ tokens are kept in the OS keychain. Design: ADR-0007 and ADR-0008.
 5. In development mode the app works for Pages you manage. Pages of other
    people need Meta's App Review for `pages_read_engagement`,
    `pages_read_user_content` and `pages_manage_engagement`.
+
+### Title and category
+
+**Title & category** in Studio changes them on every platform the bot is
+signed in to with the channel's own account.
+
+- Twitch: title and category. Sign-ins from before 0.2.2 have to sign in again
+  (`channel:manage:broadcast`).
+- YouTube: the title of the stream that's live, or else of the next planned
+  one. The description, tags and category stay. Costs about 52 quota units.
+- Kick: title and category. The app needs `channel:write`; sign in again after
+  switching it on.
+- Facebook: change it in Live Producer.
 
 ### TikTok LIVE
 

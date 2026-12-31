@@ -8,7 +8,7 @@ import { keepSame, whileVisible } from "../../lib/visible";
 export const METER_FLOOR = -60;
 const LEVEL_POLL_MS = 66; // ~15 updates per second while visible
 
-export const hasAudio = (i: SceneItem) => i.source.kind === "microphone" || i.source.kind === "desktopAudio" || i.source.kind === "mediaFile" || i.source.kind === "applicationAudio";
+export const hasAudio = (i: SceneItem) => i.source.kind === "microphone" || i.source.kind === "desktopAudio" || i.source.kind === "mediaFile" || i.source.kind === "applicationAudio" || i.source.kind === "browser";
 const db = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? -Infinity : v);
 /** Fixed zones on the -60..0 dB scale: green to -20 dB (66.7%), amber to -9 dB (85%), red above. */
 const ZONES =
