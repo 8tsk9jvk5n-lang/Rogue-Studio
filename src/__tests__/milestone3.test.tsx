@@ -70,7 +70,7 @@ describe("transitions and studio mode", () => {
 describe("filters", () => {
   it("offers audio filters for a microphone and saves them", async () => {
     const { user, db } = await open(/Studio/);
-    await user.click(within(await screen.findByRole("list", { name: "Sources" })).getByText("Microphone"));
+    await user.click(within(await screen.findByRole("list", { name: "Layers" })).getByText("Microphone"));
     const add = screen.getByLabelText("Add filter");
     expect(within(add).queryByRole("option", { name: "Chroma key" })).toBeNull();
     await user.selectOptions(add, "noiseSuppression");
@@ -79,7 +79,7 @@ describe("filters", () => {
 
   it("offers video filters for a display and edits their values", async () => {
     const { user, db } = await open(/Studio/);
-    await user.click(within(await screen.findByRole("list", { name: "Sources" })).getByText("Display capture"));
+    await user.click(within(await screen.findByRole("list", { name: "Layers" })).getByText("Display capture"));
     await user.selectOptions(screen.getByLabelText("Add filter"), "chromaKey");
     await waitFor(() => expect(db.collections[0].scenes[0].items[0].filters[0].kind).toBe("chromaKey"));
     fireEvent.change(screen.getByLabelText("Chroma key Similarity (1–1000)"), { target: { value: "500" } });

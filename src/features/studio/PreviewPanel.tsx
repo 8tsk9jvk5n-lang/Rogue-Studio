@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { Card } from "../../components/ui";
 import { toBackendError } from "../../lib/backend";
@@ -12,7 +12,15 @@ const RETRY_MS = 250;
  * engine until the picture changed, so a still scene costs nothing and a slow
  * machine never queues frames. Frames go straight to the <img>, past React.
  */
-export function PreviewPanel({ feed = "program", title = "Program preview", compact = false }: { feed?: "program" | "studio"; title?: string; compact?: boolean }) {
+export function PreviewPanel({ feed = "program", title = "Program preview", compact = false, canvas, children }: {
+  feed?: "program" | "studio";
+  title?: string;
+  compact?: boolean;
+  /** Shape of the picture; 16:9 while it isn't known. */
+  canvas?: { width: number; height: number };
+  /** Lies over the picture. */
+  children?: ReactNode;
+}) {
   const { backend, engine } = useReadyApp();
   const ready = engine.state === "ready";
   const [enabled, setEnabled] = useState(false);
@@ -71,15 +79,19 @@ export function PreviewPanel({ feed = "program", title = "Program preview", comp
     };
   }, [backend, enabled, feed]);
 
+  const shape = canvas ? canvas.width / canvas.height : 16 / 9;
   return (
     <Card title={title} description={ready && !compact ? "What viewers see, about 10 frames per second." : undefined}>
-      <div className="relative mx-auto aspect-video w-full max-w-4xl overflow-hidden rounded-md border border-line bg-black">
-        {ready && <img ref={img} alt={title} className={hasFrame ? "h-full w-full object-contain" : "h-full w-full object-contain opacity-0"} />}
-        {!hasFrame && (
-          <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted">
-            {error ?? (ready ? "Waiting for the first frame…" : "The preview appears when the media engine is running.")}
-          </p>
-        )}
+      <div className="relative mx-auto max-w-full" style={{ aspectRatio: shape, width: `calc(70vh * ${shape})` }}>
+        <div className="absolute inset-0 overflow-hidden rounded-md bg-black outline outline-1 outline-line">
+          {ready && <img ref={img} alt={title} className={hasFrame ? "h-full w-full object-contain" : "h-full w-full object-contain opacity-0"} />}
+          {!hasFrame && (
+            <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted">
+              {error ?? (ready ? "Waiting for the first frame…" : "The preview appears when the media engine is running.")}
+            </p>
+          )}
+        </div>
+        {children}
       </div>
     </Card>
   );

@@ -62,6 +62,31 @@ fn studio_features_end_to_end() {
     let engine = ObsEngine::start(&config, &ProfileTemplate::Light.settings()).unwrap();
     let (red, blue, green) = (0xFF0000FFu32, 0x0000FFFFu32, 0x00FF00FFu32);
 
+    // ---------------------------------------------------------- layer sizes
+    let png = tmp.path().join("logo.png");
+    assert!(Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=lime:s=300x200", "-frames:v", "1"])
+        .arg(&png)
+        .status()
+        .unwrap()
+        .success());
+    let mut logo = ProgramItem::fitted(SourceSpec::Image { path: png.to_string_lossy().into() });
+    logo.id = "logo".into();
+    logo.transform = Transform { fit: false, x: 10.0, y: 20.0, scale_x: 2.0, ..Default::default() };
+    let mut sound = ProgramItem::fitted(SourceSpec::DesktopAudio { device_id: None });
+    sound.id = "sound".into();
+    let with_logo = ProgramSpec { items: vec![fill(red), logo, sound] };
+    engine.set_program(&with_logo).unwrap();
+    let t0 = Instant::now();
+    while engine.layer_sizes(&with_logo).len() < 2 && t0.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let sizes = engine.layer_sizes(&with_logo);
+    let of = |id: &str| sizes.iter().find(|s| s.id == id).map(|s| (s.width, s.height));
+    assert_eq!(of("logo"), Some((300, 200)), "the picture's own size, not the scaled one");
+    assert_eq!(of("sound"), None, "sound has no size");
+    assert_eq!(sizes.len(), 2);
+
     // ---------------------------------------------------------- transitions
     engine.set_program(&ProgramSpec { items: vec![fill(red)] }).unwrap();
     engine.set_preview(true).unwrap();

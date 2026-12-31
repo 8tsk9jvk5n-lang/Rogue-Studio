@@ -3,21 +3,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 import { useReadyApp } from "../../app/AppContext";
 import { Button, Dialog, Field, Notice, Select, TextInput, cx } from "../../components/ui";
 import { toBackendError } from "../../lib/backend";
+import { HANDLES, HANDLE_POS, resizeBox, snapMove, type Box, type Guides, type Handle } from "../../lib/boxes";
 import type { ActivityKind, Overlay, OverlayRuntime, Widget, WidgetType } from "../../lib/types";
 import { WidgetProperties } from "./WidgetProperties";
-import { ACTIVITY_LABELS, ALL_ACTIVITIES, WIDGET_TYPES, newWidget, resizeBox, snapMove, typeLabel, type Box, type Guides, type Handle } from "./widgets";
+import { ACTIVITY_LABELS, ALL_ACTIVITIES, WIDGET_TYPES, newWidget, typeLabel } from "./widgets";
 
-const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
-const HANDLE_POS: Record<Handle, string> = {
-  nw: "-left-1.5 -top-1.5 cursor-nwse-resize",
-  n: "left-1/2 -top-1.5 -translate-x-1/2 cursor-ns-resize",
-  ne: "-right-1.5 -top-1.5 cursor-nesw-resize",
-  e: "-right-1.5 top-1/2 -translate-y-1/2 cursor-ew-resize",
-  se: "-right-1.5 -bottom-1.5 cursor-nwse-resize",
-  s: "left-1/2 -bottom-1.5 -translate-x-1/2 cursor-ns-resize",
-  sw: "-left-1.5 -bottom-1.5 cursor-nesw-resize",
-  w: "-left-1.5 top-1/2 -translate-y-1/2 cursor-ew-resize",
-};
 const SNAP_PX = 6;
 const HISTORY = 50;
 

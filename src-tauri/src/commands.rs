@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use rogue_studio_core::error::ErrorPayload;
 use rogue_studio_core::media::{
-    AudioLevel, Device, DeviceKind, EngineStatus, OutputStats, RecordingRequest, RecordingState, RecordingStats, ReplayRequest,
+    AudioLevel, Device, DeviceKind, EngineStatus, LayerSize, OutputStats, RecordingRequest, RecordingState, RecordingStats, ReplayRequest,
     ReplayStatus, SourceSpec, StreamEncoding, StreamTarget,
 };
 use rogue_studio_core::recordings::{self, RecordingEntry};
@@ -319,6 +319,36 @@ pub async fn update_scene_item(state: State<'_, AppState>, id: String, patch: It
 pub async fn remove_scene_item(state: State<'_, AppState>, id: String) -> CmdResult<ScenesState> {
     let scene = state.with_db(|db| scenes::remove_item(db.conn(), &id))?;
     scenes_state(&state, is_active_scene(&state, &scene))
+}
+
+/// Puts layers in this order (bottom to top) and in these folders.
+#[tauri::command]
+pub async fn arrange_scene_items(state: State<'_, AppState>, scene_id: String, placed: Vec<scenes::Placed>) -> CmdResult<ScenesState> {
+    state.with_db(|db| scenes::arrange_items(db.conn_mut(), &scene_id, &placed))?;
+    scenes_state(&state, is_active_scene(&state, &scene_id))
+}
+
+/// Shows, hides, locks or unlocks a whole folder of layers.
+#[tauri::command]
+pub async fn update_layer_folder(state: State<'_, AppState>, scene_id: String, folder: String, visible: Option<bool>, locked: Option<bool>) -> CmdResult<ScenesState> {
+    state.with_db(|db| scenes::update_folder(db.conn(), &scene_id, &folder, visible, locked))?;
+    scenes_state(&state, is_active_scene(&state, &scene_id))
+}
+
+/// The canvas and the size of every layer's own picture, for the frame around
+/// the chosen layer in the preview.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneLayout {
+    pub width: u32,
+    pub height: u32,
+    pub layers: Vec<LayerSize>,
+}
+
+#[tauri::command]
+pub async fn get_scene_layout(state: State<'_, AppState>, scene_id: String) -> CmdResult<SceneLayout> {
+    let (video, program) = state.with_db(|db| Ok((rogue_studio_core::profiles::active(db.conn())?.settings.video, scenes::program_for_scene(db.conn(), &scene_id)?)))?;
+    Ok(SceneLayout { width: video.base_width, height: video.base_height, layers: state.engine().layer_sizes(&program) })
 }
 
 #[tauri::command]

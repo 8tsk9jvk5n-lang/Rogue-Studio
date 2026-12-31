@@ -217,6 +217,15 @@ impl Transform {
     }
 }
 
+/// The size of a layer's own picture, before crop and scale.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LayerSize {
+    pub id: String,
+    pub width: u32,
+    pub height: u32,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum Monitoring {
@@ -546,6 +555,12 @@ pub trait MediaEngine: Send + Sync {
 
     /// Forgets the kept frame of a deleted overlay.
     fn forget_overlay(&self, _overlay_id: &str) {}
+
+    /// How big each layer's own picture is now, in pixels. Layers without a
+    /// picture (sound, a camera that isn't there) are left out.
+    fn layer_sizes(&self, _program: &ProgramSpec) -> Vec<LayerSize> {
+        Vec::new()
+    }
 
     /// Like `set_program`, but animated with the configured transition.
     fn transition_to(&self, program: &ProgramSpec) -> CoreResult<()> {

@@ -6,6 +6,8 @@ import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type {
+  PlacedLayer,
+  SceneLayout,
   AboutInfo,
   BackupOverview,
   BackupSummary,
@@ -80,6 +82,9 @@ import type {
   TemplateInfo,
 } from "./types";
 
+const SOUND_FILES = ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"];
+const VIDEO_FILES = ["mp4", "mov", "webm", "mkv", "avi", "m4v", "flv", "ts", "gif"];
+
 export interface Backend {
   getBootstrap(): Promise<Bootstrap>;
   updateAppSettings(patch: AppSettingsPatch): Promise<AppSettings>;
@@ -128,6 +133,11 @@ export interface Backend {
   updateSceneItem(id: string, patch: ItemPatch): Promise<ScenesState>;
   removeSceneItem(id: string): Promise<ScenesState>;
   reorderSceneItems(sceneId: string, ids: string[]): Promise<ScenesState>;
+  /** Order (bottom to top) and folders of a scene's layers. */
+  arrangeSceneItems(sceneId: string, placed: PlacedLayer[]): Promise<ScenesState>;
+  /** Shows, hides, locks or unlocks every layer in a folder. */
+  updateLayerFolder(sceneId: string, folder: string, patch: { visible?: boolean; locked?: boolean }): Promise<ScenesState>;
+  getSceneLayout(sceneId: string): Promise<SceneLayout>;
   createCollection(name: string): Promise<ScenesState>;
   renameCollection(id: string, name: string): Promise<ScenesState>;
   deleteCollection(id: string): Promise<ScenesState>;
@@ -220,7 +230,7 @@ export interface Backend {
   onVoiceStatus(cb: (status: VoiceStatus) => void): () => void;
   onVoiceHeard(cb: (entry: HeardEntry) => void): () => void;
   /** Native file picker; null when cancelled. */
-  pickFile(kind: "image" | "text" | "plugin" | "sound"): Promise<string | null>;
+  pickFile(kind: "image" | "media" | "text" | "plugin" | "sound"): Promise<string | null>;
   updateStatus(): Promise<UpdateStatus>;
   checkForUpdates(): Promise<UpdateStatus>;
   /** Downloads, verifies, installs and restarts the app (does not return on success). */
@@ -387,6 +397,9 @@ export const tauriBackend: Backend = {
   updateSceneItem: (id, patch) => call("update_scene_item", { id, patch }),
   removeSceneItem: (id) => call("remove_scene_item", { id }),
   reorderSceneItems: (sceneId, ids) => call("reorder_scene_items", { sceneId, ids }),
+  arrangeSceneItems: (sceneId, placed) => call("arrange_scene_items", { sceneId, placed }),
+  updateLayerFolder: (sceneId, folder, { visible = null, locked = null }) => call("update_layer_folder", { sceneId, folder, visible, locked }),
+  getSceneLayout: (sceneId) => call("get_scene_layout", { sceneId }),
   createCollection: (name) => call("create_collection", { name }),
   renameCollection: (id, name) => call("rename_collection", { id, name }),
   deleteCollection: (id) => call("delete_collection", { id }),
@@ -536,8 +549,13 @@ export const tauriBackend: Backend = {
     const filters =
       kind === "image"
         ? [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp"] }]
+        : kind === "media"
+          ? [
+              { name: "Videos and sound", extensions: [...VIDEO_FILES, ...SOUND_FILES] },
+              { name: "All files", extensions: ["*"] },
+            ]
         : kind === "sound"
-          ? [{ name: "Sounds", extensions: ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"] }]
+          ? [{ name: "Sounds", extensions: SOUND_FILES }]
         : kind === "plugin"
           ? [{ name: "Rogue Studio plugins", extensions: ["rogueplugin", "zip"] }]
           : [{ name: "Text files", extensions: ["txt"] }, { name: "All files", extensions: ["*"] }];

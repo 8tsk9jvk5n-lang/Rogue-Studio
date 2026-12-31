@@ -378,6 +378,27 @@ export interface SceneItem {
   transform: Transform;
   audio: AudioProps;
   filters: FilterSpec[];
+  /** Folder in the layer list. Layers in one folder are next to each other. */
+  folder: string | null;
+}
+
+export interface PlacedLayer {
+  id: string;
+  folder: string | null;
+}
+
+/** The size of a layer's own picture, before crop and scale. */
+export interface LayerSize {
+  id: string;
+  width: number;
+  height: number;
+}
+
+/** The canvas, and the layers that have a picture now. */
+export interface SceneLayout {
+  width: number;
+  height: number;
+  layers: LayerSize[];
 }
 
 export interface Scene {

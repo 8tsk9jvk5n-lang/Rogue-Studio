@@ -12,7 +12,7 @@ async function openStudio(pro = false) {
 }
 
 const scenes = () => within(screen.getByRole("list", { name: "Scenes" }));
-const sources = () => within(screen.getByRole("list", { name: "Sources" }));
+const sources = () => within(screen.getByRole("list", { name: "Layers" }));
 
 describe("scene editor", () => {
   it("shows the active scene's sources, top layer first", async () => {

@@ -252,6 +252,8 @@ obs_api! {
     fn obs_volmeter_add_callback(Ptr, VolmeterCallback, Ptr);
     fn obs_volmeter_remove_callback(Ptr, VolmeterCallback, Ptr);
     fn obs_source_release(Ptr);
+    fn obs_source_get_width(Ptr) -> u32;
+    fn obs_source_get_height(Ptr) -> u32;
     fn obs_scene_create(*const c_char) -> Ptr;
     fn obs_scene_create_private(*const c_char) -> Ptr;
     fn obs_scene_release(Ptr);

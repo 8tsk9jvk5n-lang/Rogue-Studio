@@ -42,7 +42,7 @@ const TABLES: &[Table] = &[
     table("profiles", &["id", "name", "settings", "created_at", "updated_at"]),
     table("scene_collections", &["id", "name", "created_at", "updated_at"]),
     table("scenes", &["id", "collection_id", "name", "position", "created_at", "updated_at", "folder"]),
-    table("scene_items", &["id", "scene_id", "name", "source", "visible", "locked", "transform", "position", "audio", "filters"]),
+    table("scene_items", &["id", "scene_id", "name", "source", "visible", "locked", "transform", "position", "audio", "filters", "folder"]),
     table(
         "destinations",
         &[

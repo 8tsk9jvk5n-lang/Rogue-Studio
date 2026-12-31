@@ -136,11 +136,14 @@ fn without_viewers_the_points_here_stay() {
 
 #[test]
 fn made_with_an_older_version() {
-    // Version 12 didn't have bot_commands.cooldown_per_platform yet.
+    // Version 12 didn't have bot_commands.cooldown_per_platform and scene_items.folder yet.
     let (a, _) = full();
     let mut doc: Value = serde_json::from_str(&export(a.conn(), "0.0.9", None, false).unwrap()).unwrap();
     doc["schema"] = 12.into();
     doc["tables"]["bot_commands"][0].as_object_mut().unwrap().remove("cooldown_per_platform");
+    for item in doc["tables"]["scene_items"].as_array_mut().unwrap() {
+        item.as_object_mut().unwrap().remove("folder");
+    }
     doc["tables"].as_object_mut().unwrap().remove("integrations");
     let mut b = fresh();
     check(&doc.to_string(), None).unwrap().restore(b.conn_mut()).unwrap();

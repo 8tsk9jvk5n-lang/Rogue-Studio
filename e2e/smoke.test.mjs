@@ -168,7 +168,8 @@ step("a workflow runs and sets a variable", async () => {
   await click(button("New workflow"));
   await click(browser.$('//*[@role="dialog"]//label[.//span[normalize-space()="Voice death counter"]]'));
   await click(browser.$('//*[@role="dialog"]//button[normalize-space()="Create"]'));
-  await browser.$('//*[@role="dialog"]').waitForDisplayed({ reverse: true, timeout: WAIT });
+  // It may go away while it's being looked at: then look again.
+  await browser.waitUntil(() => anyVisible('//*[@role="dialog"]').then((open) => !open, () => false), { timeout: WAIT, timeoutMsg: "the dialog stays open" });
   await clickText("Voice: reset deaths");
   await click(button("Run now"));
   await waitVisible('//ol[@aria-label="Automation runs"]//*[normalize-space(text())="Done"]', "the run didn't finish");

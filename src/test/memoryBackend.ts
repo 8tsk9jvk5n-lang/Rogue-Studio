@@ -368,8 +368,8 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
             name: "Scene 1",
             folder: null,
             items: [
-              { id: "i1", name: "Display capture", source: { kind: "display", deviceId: null }, visible: true, locked: false, transform: { ...DEFAULT_T }, audio: { ...DEFAULT_A }, filters: [] },
-              { id: "i2", name: "Microphone", source: { kind: "microphone", deviceId: null }, visible: true, locked: false, transform: { ...DEFAULT_T }, audio: { ...DEFAULT_A }, filters: [] },
+              { id: "i1", name: "Display capture", source: { kind: "display", deviceId: null }, visible: true, locked: false, transform: { ...DEFAULT_T }, audio: { ...DEFAULT_A }, filters: [], folder: null },
+              { id: "i2", name: "Microphone", source: { kind: "microphone", deviceId: null }, visible: true, locked: false, transform: { ...DEFAULT_T }, audio: { ...DEFAULT_A }, filters: [], folder: null },
             ],
           },
         ],
@@ -687,7 +687,7 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
     },
     async addSceneItem(sceneId, source, name) {
       if (source.kind === "image" && !source.path.startsWith("/")) fail("validation", "Image path must be an absolute path.");
-      sceneOf(sceneId).items.push({ id: `i-${++seq}`, name: name ?? ITEM_NAMES[source.kind], source: clone(source), visible: true, locked: false, transform: { ...DEFAULT_T }, audio: { ...DEFAULT_A }, filters: [] });
+      sceneOf(sceneId).items.push({ id: `i-${++seq}`, name: name ?? ITEM_NAMES[source.kind], source: clone(source), visible: true, locked: false, transform: { ...DEFAULT_T }, audio: { ...DEFAULT_A }, filters: [], folder: null });
       return state();
     },
     async updateSceneItem(id, patch) {
@@ -709,6 +709,19 @@ export function createMemoryBackend(opts: MemoryBackendOptions = {}) {
       const sc = sceneOf(sceneId);
       sc.items = ids.map((id) => sc.items.find((i) => i.id === id)!);
       return state();
+    },
+    async arrangeSceneItems(sceneId, placed) {
+      const sc = sceneOf(sceneId);
+      sc.items = placed.map((p) => ({ ...sc.items.find((i) => i.id === p.id)!, folder: p.folder }));
+      return state();
+    },
+    async updateLayerFolder(sceneId, folder, patch) {
+      for (const it of sceneOf(sceneId).items) if (it.folder === folder) Object.assign(it, patch);
+      return state();
+    },
+    async getSceneLayout(sceneId) {
+      const seen = sceneOf(sceneId).items.filter((i) => !["microphone", "desktopAudio", "applicationAudio"].includes(i.source.kind));
+      return { width: 1920, height: 1080, layers: seen.map((i) => ({ id: i.id, width: 1000, height: 500 })) };
     },
     async createCollection(name) {
       const id = `c-${++seq}`;

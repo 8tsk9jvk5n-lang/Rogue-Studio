@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { Select, TextInput, Toggle } from "../../components/ui";
+import { FileField } from "./FileField";
 import { toBackendError } from "../../lib/backend";
 import type { TransitionKind, TransitionSpec } from "../../lib/types";
 
@@ -47,11 +48,10 @@ export function TransitionBar({ studio, onStudio }: { studio: boolean; onStudio:
       )}
       {draft.kind === "stinger" && (
         <>
-          <label className="flex min-w-64 flex-1 flex-col gap-1 text-xs text-muted">
-            Stinger video
-            <TextInput aria-label="Stinger video path" className="h-8 text-xs" placeholder="Full path to a video with transparency (WebM/MOV)" value={draft.stingerPath ?? ""}
-              onChange={(e) => setDraft({ ...draft, stingerPath: e.target.value || null })} onBlur={() => draft.stingerPath && save(draft)} />
-          </label>
+          <div className="min-w-72 flex-1">
+            <FileField id="tr-stinger" label="Stinger video" kind="media" hint="A video with transparency (WebM or MOV)." value={draft.stingerPath ?? ""}
+              onChange={(p) => setDraft((d) => ({ ...d, stingerPath: p || null }))} onPick={(p) => p !== settings.transition.stingerPath && save({ ...draft, stingerPath: p })} />
+          </div>
           <label className="flex flex-col gap-1 text-xs text-muted">
             Switch at (ms)
             <TextInput aria-label="Stinger switch point" type="number" min={0} step={50} className="h-8 w-28 font-mono text-xs" value={draft.stingerPointMs}

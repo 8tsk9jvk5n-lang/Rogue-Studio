@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { newWidget, resizeBox, rgbaAlpha, rgbaToHex, snapMove, toRgba } from "../features/overlays/widgets";
+import { newWidget, rgbaAlpha, rgbaToHex, toRgba } from "../features/overlays/widgets";
+import { resizeBox, snapMove } from "../lib/boxes";
 import { renderApp } from "../test/render";
 
 const nav = () => within(screen.getByRole("navigation", { name: "Main" }));

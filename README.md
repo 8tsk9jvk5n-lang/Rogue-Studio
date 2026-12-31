@@ -31,7 +31,7 @@ until you delete that folder.
 
 What's in it:
 
-- **Studio**: scenes, sources (display, game and window capture, cameras,
+- **Studio**: scenes, layers in folders that you move and resize in the preview, sources (display, game and window capture, cameras,
   microphones, per-application audio, media, images), transitions, Studio
   mode, filters, an audio mixer, recording and replay buffer.
 - **Going live**: multistreaming with shared encoders and stream history.

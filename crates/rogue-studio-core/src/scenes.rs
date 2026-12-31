@@ -26,6 +26,17 @@ pub struct SceneItem {
     pub transform: Transform,
     pub audio: AudioProps,
     pub filters: Vec<FilterSpec>,
+    /// Optional folder it is grouped under in the layer list. Layers with the
+    /// same folder are next to each other.
+    pub folder: Option<String>,
+}
+
+/// Where a layer goes: its place in the list and its folder.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Placed {
+    pub id: String,
+    pub folder: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -217,13 +228,13 @@ pub fn get_item(conn: &Connection, item_id: &str) -> CoreResult<(String, SceneIt
 }
 
 fn load_items(conn: &Connection, scene_id: &str) -> CoreResult<Vec<SceneItem>> {
-    let mut st = conn.prepare("SELECT id, name, source, visible, locked, transform, audio, filters FROM scene_items WHERE scene_id = ?1 ORDER BY position")?;
+    let mut st = conn.prepare("SELECT id, name, source, visible, locked, transform, audio, filters, folder FROM scene_items WHERE scene_id = ?1 ORDER BY position")?;
     #[allow(clippy::type_complexity)]
-    let rows: Vec<(String, String, String, bool, bool, String, Option<String>, Option<String>)> = st
-        .query_map([scene_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))?
+    let rows: Vec<(String, String, String, bool, bool, String, Option<String>, Option<String>, Option<String>)> = st
+        .query_map([scene_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)))?
         .collect::<Result<_, _>>()?;
     let mut items = Vec::with_capacity(rows.len());
-    for (id, name, source, visible, locked, transform, audio, filters) in rows {
+    for (id, name, source, visible, locked, transform, audio, filters, folder) in rows {
         // A row this build cannot read (e.g. a source kind from a newer
         // version) is skipped rather than breaking the whole collection.
         let Ok(source) = serde_json::from_str::<SourceSpec>(&source) else {
@@ -233,7 +244,7 @@ fn load_items(conn: &Connection, scene_id: &str) -> CoreResult<Vec<SceneItem>> {
         let transform = serde_json::from_str(&transform).unwrap_or_default();
         let audio = audio.and_then(|a| serde_json::from_str(&a).ok()).unwrap_or_default();
         let filters = filters.and_then(|f| serde_json::from_str(&f).ok()).unwrap_or_default();
-        items.push(SceneItem { id, name, source, visible, locked, transform, audio, filters });
+        items.push(SceneItem { id, name, source, visible, locked, transform, audio, filters, folder });
     }
     Ok(items)
 }
@@ -279,11 +290,12 @@ pub fn rename_scene(conn: &Connection, id: &str, name: &str) -> CoreResult<()> {
     if n == 0 { Err(CoreError::NotFound("Scene".into())) } else { Ok(()) }
 }
 
+fn normalize_folder(folder: Option<&str>) -> CoreResult<Option<String>> {
+    folder.map(str::trim).filter(|f| !f.is_empty()).map(|f| normalize_name(f, "Folder")).transpose()
+}
+
 pub fn set_scene_folder(conn: &Connection, id: &str, folder: Option<&str>) -> CoreResult<()> {
-    let folder = match folder.map(str::trim).filter(|f| !f.is_empty()) {
-        Some(f) => Some(normalize_name(f, "Folder")?),
-        None => None,
-    };
+    let folder = normalize_folder(folder)?;
     let n = conn.execute("UPDATE scenes SET folder = ?1, updated_at = ?2 WHERE id = ?3", params![folder, now_millis(), id])?;
     if n == 0 { Err(CoreError::NotFound("Scene".into())) } else { Ok(()) }
 }
@@ -295,7 +307,8 @@ pub fn duplicate_scene(conn: &mut Connection, id: &str, name: &str) -> CoreResul
     let folder: Option<String> = tx.query_row("SELECT folder FROM scenes WHERE id = ?1", [id], |r| r.get(0))?;
     tx.execute("UPDATE scenes SET folder = ?1 WHERE id = ?2", params![folder, new_scene])?;
     for item in load_items(&tx, id)? {
-        insert_item(&tx, &new_scene, &item.name, &item.source, &item.transform, item.visible, item.locked, &item.audio, &item.filters)?;
+        let copy = insert_item(&tx, &new_scene, &item.name, &item.source, &item.transform, item.visible, item.locked, &item.audio, &item.filters)?;
+        set_item_folder(&tx, &copy, item.folder.as_deref())?;
     }
     tx.commit()?;
     Ok(new_scene)
@@ -404,6 +417,39 @@ pub fn reorder_items(conn: &mut Connection, scene_id: &str, ids: &[String]) -> C
     Ok(())
 }
 
+fn set_item_folder(conn: &Connection, id: &str, folder: Option<&str>) -> CoreResult<()> {
+    conn.execute("UPDATE scene_items SET folder = ?1 WHERE id = ?2", params![normalize_folder(folder)?, id])?;
+    Ok(())
+}
+
+/// Puts the scene's layers in this order (bottom to top) and in these folders.
+pub fn arrange_items(conn: &mut Connection, scene_id: &str, placed: &[Placed]) -> CoreResult<()> {
+    let folders = placed.iter().map(|p| normalize_folder(p.folder.as_deref())).collect::<CoreResult<Vec<_>>>()?;
+    for (i, f) in folders.iter().enumerate() {
+        // Somewhere below, but not directly below: the folder would be in two pieces.
+        if f.is_some() && i > 0 && folders[i - 1] != *f && folders[..i].contains(f) {
+            return Err(CoreError::validation("Layers in one folder must be next to each other."));
+        }
+    }
+    let ids: Vec<String> = placed.iter().map(|p| p.id.clone()).collect();
+    let tx = conn.transaction()?;
+    reorder(&tx, "scene_items", "scene_id", scene_id, &ids, "source")?;
+    for (p, f) in placed.iter().zip(&folders) {
+        tx.execute("UPDATE scene_items SET folder = ?1 WHERE id = ?2", params![f, p.id])?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Shows, hides, locks or unlocks a whole folder at once.
+pub fn update_folder(conn: &Connection, scene_id: &str, folder: &str, visible: Option<bool>, locked: Option<bool>) -> CoreResult<()> {
+    let n = conn.execute(
+        "UPDATE scene_items SET visible = COALESCE(?1, visible), locked = COALESCE(?2, locked) WHERE scene_id = ?3 AND folder = ?4",
+        params![visible, locked, scene_id, folder],
+    )?;
+    if n == 0 { Err(CoreError::NotFound("Folder".into())) } else { Ok(()) }
+}
+
 // --------------------------------------------------------------- import / export
 
 pub const EXPORT_FORMAT: &str = "rogue-studio.scene-collection";
@@ -445,6 +491,8 @@ struct ExportItem {
     audio: AudioProps,
     #[serde(default)]
     filters: Vec<FilterSpec>,
+    #[serde(default)]
+    folder: Option<String>,
 }
 
 fn yes() -> bool {
@@ -468,7 +516,7 @@ pub fn export_collection(conn: &Connection, id: &str) -> CoreResult<String> {
                 items: s
                     .items
                     .into_iter()
-                    .map(|i| ExportItem { name: i.name, source: i.source, visible: i.visible, locked: i.locked, transform: i.transform, audio: i.audio, filters: i.filters })
+                    .map(|i| ExportItem { name: i.name, source: i.source, visible: i.visible, locked: i.locked, transform: i.transform, audio: i.audio, filters: i.filters, folder: i.folder })
                     .collect(),
             })
             .collect(),
@@ -514,7 +562,8 @@ pub fn import_collection(conn: &mut Connection, json: &str) -> CoreResult<Collec
         let sid = insert_scene(&tx, &id, &sname)?;
         set_scene_folder(&tx, &sid, scene.folder.as_deref())?;
         for item in &scene.items {
-            insert_item(&tx, &sid, &item.name, &item.source, &item.transform, item.visible, item.locked, &item.audio, &item.filters)?;
+            let iid = insert_item(&tx, &sid, &item.name, &item.source, &item.transform, item.visible, item.locked, &item.audio, &item.filters)?;
+            set_item_folder(&tx, &iid, item.folder.as_deref())?;
         }
     }
     tx.commit()?;
@@ -811,6 +860,37 @@ mod tests {
         assert_eq!(p.items[2].filters, vec![FilterSpec::NoiseSuppression]);
         let json = export_collection(db.conn(), app.active_collection_id.as_ref().unwrap()).unwrap();
         assert!(json.contains("noiseSuppression") && json.contains("chromaKey"));
+    }
+
+    #[test]
+    fn layer_folders_are_kept_together_and_travel_along() {
+        let (mut db, app) = db();
+        let sid = app.active_scene_id.clone().unwrap();
+        let ids: Vec<String> = active(&db, &app).scenes[0].items.iter().map(|i| i.id.clone()).collect();
+        let place = |n: usize, f: Option<&str>| Placed { id: ids[n].clone(), folder: f.map(str::to_string) };
+        let folders = |c: &Collection, s: usize| c.scenes[s].items.iter().map(|i| i.folder.clone()).collect::<Vec<_>>();
+
+        arrange_items(db.conn_mut(), &sid, &[place(2, None), place(0, Some(" Sound ")), place(1, Some("Sound"))]).unwrap();
+        let sound = Some("Sound".to_string());
+        assert_eq!(folders(&active(&db, &app), 0), [None, sound.clone(), sound.clone()]);
+        assert_eq!(active(&db, &app).scenes[0].items[0].id, ids[2]);
+
+        let split = arrange_items(db.conn_mut(), &sid, &[place(0, Some("A")), place(1, None), place(2, Some("A"))]);
+        assert_eq!(split.unwrap_err().code(), "validation");
+        assert_eq!(arrange_items(db.conn_mut(), &sid, &[place(0, None)]).unwrap_err().code(), "validation");
+        assert_eq!(folders(&active(&db, &app), 0), [None, sound.clone(), sound.clone()], "refused changes change nothing");
+
+        update_folder(db.conn(), &sid, "Sound", Some(false), None).unwrap();
+        update_folder(db.conn(), &sid, "Sound", None, Some(true)).unwrap();
+        let seen: Vec<_> = active(&db, &app).scenes[0].items.iter().map(|i| (i.visible, i.locked)).collect();
+        assert_eq!(seen, [(true, false), (false, true), (false, true)]);
+        assert_eq!(update_folder(db.conn(), &sid, "Nope", Some(true), None).unwrap_err().code(), "not_found");
+
+        duplicate_scene(db.conn_mut(), &sid, "Copy").unwrap();
+        assert_eq!(folders(&active(&db, &app), 1), [None, sound.clone(), sound.clone()]);
+        let json = export_collection(db.conn(), app.active_collection_id.as_ref().unwrap()).unwrap();
+        let there = import_collection(db.conn_mut(), &json).unwrap();
+        assert_eq!(folders(&load_collection(db.conn(), &there.id).unwrap(), 0), [None, sound.clone(), sound]);
     }
 
     #[test]

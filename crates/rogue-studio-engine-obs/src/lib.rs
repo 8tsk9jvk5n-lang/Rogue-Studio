@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex};
 use libloading::Library;
 use rogue_studio_core::media::{
     Device, DeviceKind, EngineCapabilities, EngineState, EngineStatus, MediaEngine, OutputStats,
-    AudioLevel, Monitoring, OverlayPicture, PreviewFeed, ProgramSpec, RecordingRequest, RecordingStats, ReplayRequest, ReplayStatus, SourceSpec,
+    AudioLevel, LayerSize, Monitoring, OverlayPicture, PreviewFeed, ProgramItem, ProgramSpec, RecordingRequest, RecordingStats, ReplayRequest, ReplayStatus, SourceSpec,
     Reconnect, StreamEncoding, StreamTarget, Transform, TransitionSpec,
 };
 use rogue_studio_core::settings::{ChannelLayout, ColorFormat, ColorRange, ColorSpace, ProfileSettings, SampleRate, ScaleFilter};
@@ -1001,6 +1001,17 @@ impl MediaEngine for ObsEngine {
 
     fn transition_to(&self, program: &ProgramSpec) -> CoreResult<()> {
         self.lock().show_program(program, true)
+    }
+
+    fn layer_sizes(&self, program: &ProgramSpec) -> Vec<LayerSize> {
+        let i = self.lock();
+        let size = |item: &ProgramItem| {
+            let src = *i.cache.get(&studio::source_key(&item.source, &item.filters))?;
+            // SAFETY: sources in the cache are alive while the lock is held.
+            let (width, height) = unsafe { ((i.api.obs_source_get_width)(src), (i.api.obs_source_get_height)(src)) };
+            (width > 0 && height > 0).then(|| LayerSize { id: item.id.clone(), width, height })
+        };
+        program.items.iter().filter(|x| !x.source.is_audio()).filter_map(size).collect()
     }
 
     fn set_transition(&self, transition: &TransitionSpec) -> CoreResult<()> {

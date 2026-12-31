@@ -34,6 +34,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration { version: 12, name: "automation_runs", sql: include_str!("migrations/0012_automation_runs.sql") },
     Migration { version: 13, name: "command_cooldown_scope", sql: include_str!("migrations/0013_command_cooldown_scope.sql") },
     Migration { version: 14, name: "integrations", sql: include_str!("migrations/0014_integrations.sql") },
+    Migration { version: 15, name: "layer_folders", sql: include_str!("migrations/0015_layer_folders.sql") },
 ];
 
 pub fn latest_version() -> i64 {

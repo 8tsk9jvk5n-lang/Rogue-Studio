@@ -8,13 +8,11 @@ import {
   Camera,
   Copy,
   Download,
-  Eye,
-  EyeOff,
   Folder,
+  FolderPlus,
+  FolderMinus,
   Image as ImageIcon,
   Layers,
-  Lock,
-  LockOpen,
   Mic,
   Monitor,
   Music,
@@ -25,14 +23,19 @@ import {
   Upload,
   Volume2,
 } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useReadyApp } from "../../app/AppContext";
 import { Button, Card, Dialog, Field, Notice, Segmented, Select, Spinner, TextInput, Toggle, cx } from "../../components/ui";
 import { toBackendError } from "../../lib/backend";
-import type { Device, DeviceKind, EngineCapabilities, OverlaySummary, SceneItem, ScenesState, SourceKind, SourceSpec, Transform } from "../../lib/types";
+import type { Device, DeviceKind, EngineCapabilities, OverlaySummary, PlacedLayer, SceneItem, ScenesState, SourceKind, SourceSpec, Transform } from "../../lib/types";
+import { FileField, fileTitle } from "./FileField";
 import { FiltersSection } from "./FiltersSection";
+import { LayerFrame } from "./LayerFrame";
+import { LayerList } from "./LayerList";
+import { bottomFirst, freeFolderName, intoNewFolder, renameFolder, sameOrder, step, topFirst, type Picked } from "./layers";
 import { PreviewPanel } from "./PreviewPanel";
 import { TransitionBar } from "./TransitionBar";
+import { useSceneLayout } from "./useSceneLayout";
 
 type Capability = keyof EngineCapabilities;
 const KIND_META: Record<SourceKind, { label: string; icon: typeof Monitor; device?: DeviceKind; needs?: Capability; unavailable?: string }> = {
@@ -186,6 +189,7 @@ function AddSourceDialog({ open, onClose, onAdd }: { open: boolean; onClose: () 
   useEffect(() => {
     setDeviceId("");
     setWindowId("");
+    setPath("");
     setCursor(kind === "windowCapture");
   }, [kind]);
 
@@ -199,9 +203,13 @@ function AddSourceDialog({ open, onClose, onAdd }: { open: boolean; onClose: () 
     } else if (kind === "display" || kind === "microphone" || kind === "desktopAudio") {
       spec = { kind, deviceId: deviceId || null };
     } else if (kind === "image") {
+      if (!path.trim()) return setError("Choose an image first.");
       spec = { kind, path: path.trim() };
+      if (!name.trim()) name = fileTitle(path.trim());
     } else if (kind === "mediaFile") {
+      if (!path.trim()) return setError("Choose a video or sound first.");
       spec = { kind, path: path.trim(), looping: loop };
+      if (!name.trim()) name = fileTitle(path.trim());
     } else if (kind === "gameCapture" || kind === "windowCapture" || kind === "applicationAudio") {
       if (!available(kind)) return setError(`${KIND_META[kind].label} is ${KIND_META[kind].unavailable}.`);
       const specific = kind !== "gameCapture" || anyGame === "window";
@@ -269,15 +277,11 @@ function AddSourceDialog({ open, onClose, onAdd }: { open: boolean; onClose: () 
         </Field>
       )}
       {kind === "image" && (
-        <Field label="Image file" htmlFor="as-path" hint="Full path to a PNG, JPG, GIF or WebP file.">
-          <TextInput id="as-path" value={path} placeholder="C:\Users\you\Pictures\overlay.png" onChange={(e) => setPath(e.target.value)} />
-        </Field>
+        <FileField id="as-path" label="Image file" kind="image" value={path} onChange={setPath} hint="PNG, JPG, GIF or WebP." />
       )}
       {kind === "mediaFile" && (
         <>
-          <Field label="Media file" htmlFor="as-path" hint="Full path to a video or audio file (MP4, MKV, MOV, WebM, MP3, WAV…).">
-            <TextInput id="as-path" value={path} placeholder="C:\Users\you\Videos\intro.mp4" onChange={(e) => setPath(e.target.value)} />
-          </Field>
+          <FileField id="as-path" label="Media file" kind="media" value={path} onChange={setPath} hint="A video or sound: MP4, MKV, MOV, WebM, MP3, WAV…" />
           <Toggle label="Loop" checked={loop} onChange={setLoop} />
         </>
       )}
@@ -368,8 +372,10 @@ function PropertiesPanel({ item, run }: { item: SceneItem; run: (fn: () => Promi
   const devices = useDevices(meta.device);
   const [name, setName] = useState(item.name);
   const [t, setT] = useState<Transform>(item.transform);
+  const [file, setFile] = useState("");
   useEffect(() => {
     setName(item.name);
+    setFile("path" in item.source ? item.source.path : "");
     setT(item.transform);
   }, [item]);
 
@@ -403,7 +409,20 @@ function PropertiesPanel({ item, run }: { item: SceneItem; run: (fn: () => Promi
           />
         </Field>
       )}
-      {item.source.kind === "image" && <p className="break-all text-xs text-muted">{item.source.path}</p>}
+      {(item.source.kind === "image" || item.source.kind === "mediaFile") && (
+        <FileField
+          id="pp-file"
+          label={item.source.kind === "image" ? "Image file" : "Media file"}
+          kind={item.source.kind === "image" ? "image" : "media"}
+          value={file}
+          disabled={item.locked}
+          onChange={setFile}
+          onPick={(path) => {
+            const s = item.source;
+            if ((s.kind === "image" || s.kind === "mediaFile") && path !== s.path) void run(() => backend.updateSceneItem(item.id, { source: { ...s, path } })).then((ok) => !ok && setFile(s.path));
+          }}
+        />
+      )}
       {item.source.kind === "overlay" && <OverlaySourceInfo overlayId={item.source.overlayId} />}
       {item.source.kind === "gameCapture" && (() => {
         const src = item.source;
@@ -442,7 +461,6 @@ function PropertiesPanel({ item, run }: { item: SceneItem; run: (fn: () => Promi
       })()}
       {item.source.kind === "mediaFile" && (
         <>
-          <p className="break-all text-xs text-muted">{item.source.path}</p>
           <Toggle
             label="Loop"
             checked={item.source.looping}
@@ -488,7 +506,7 @@ function PropertiesPanel({ item, run }: { item: SceneItem; run: (fn: () => Promi
               </Button>
             </div>
           )}
-          {!isPro && !t.fit && <p className="text-xs text-muted">Custom position set. Switch to Pro mode to edit it.</p>}
+          {!isPro && !t.fit && <p className="text-xs text-muted">Drag it in the preview to move or resize it. Pro mode has the exact numbers.</p>}
         </>
       )}
       {(isAudio || item.source.kind === "mediaFile") && <p className="text-xs text-muted">Volume, mute, monitoring and tracks are on the Audio page.</p>}
@@ -536,11 +554,14 @@ function IconButton({ label, onClick, children, disabled }: { label: string; onC
   );
 }
 
+/** Shortest time between two places sent while dragging: the preview shows about 10 pictures a second. */
+const PLACE_MS = 80;
+
 export function SceneEditor() {
   const { backend, isPro } = useReadyApp();
   const [st, setSt] = useState<ScenesState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selectedItem, setSelectedItem] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
   const [adding, setAdding] = useState(false);
   const [nameDialog, setNameDialog] = useState<NameDialog>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -568,6 +589,29 @@ export function SceneEditor() {
     [],
   );
 
+  const layout = useSceneLayout(st);
+
+  // While a layer is dragged, only its newest place is sent, one at a time.
+  const waiting = useRef<{ id: string; transform: Transform } | null>(null);
+  const sending = useRef<Promise<void> | null>(null);
+  const place = useCallback(
+    (id: string, transform: Transform, done: boolean) => {
+      waiting.current = { id, transform };
+      sending.current ??= (async () => {
+        while (waiting.current) {
+          const next = waiting.current;
+          waiting.current = null;
+          if (!(await run(() => backend.updateSceneItem(next.id, { transform: next.transform })))) break;
+          if (waiting.current) await new Promise((r) => setTimeout(r, PLACE_MS));
+        }
+        waiting.current = null;
+        sending.current = null;
+      })();
+      return done ? sending.current : Promise.resolve();
+    },
+    [backend, run],
+  );
+
   if (!st) return error ? <Notice tone="danger" title="Scenes could not be loaded">{error}</Notice> : <Spinner label="Loading scenes…" />;
 
   const scenes = st.collection.scenes;
@@ -576,8 +620,11 @@ export function SceneEditor() {
   const editingId = st.studioSceneId ?? st.activeSceneId;
   const activeIdx = scenes.findIndex((s) => s.id === editingId);
   const active = scenes[activeIdx];
-  const itemsTopFirst = [...(active?.items ?? [])].reverse();
-  const selected = active?.items.find((i) => i.id === selectedItem) ?? null;
+  const items = active?.items ?? [];
+  const order = topFirst(items);
+  const selected = (picked && "layer" in picked && items.find((i) => i.id === picked.layer)) || null;
+  const folder = picked && "folder" in picked && order.some((l) => l.folder === picked.folder) ? picked.folder : null;
+  const chosen = selected || folder !== null ? picked : null;
 
   function moveScene(dir: -1 | 1) {
     const ids = scenes.map((s) => s.id);
@@ -586,15 +633,24 @@ export function SceneEditor() {
     void run(() => backend.reorderScenes(ids));
   }
 
-  // "Up" means toward the top layer, i.e. later in storage order.
-  function moveItem(dir: 1 | -1) {
-    if (!active || !selected) return;
-    const ids = active.items.map((i) => i.id);
-    const k = ids.indexOf(selected.id);
-    const j = k + dir;
-    if (j < 0 || j >= ids.length) return;
-    [ids[k], ids[j]] = [ids[j], ids[k]];
-    void run(() => backend.reorderSceneItems(active.id, ids));
+  const arrange = (next: PlacedLayer[]) => (sameOrder(next, order) ? Promise.resolve(true) : run(() => backend.arrangeSceneItems(active.id, bottomFirst(next))));
+  const canStep = (dir: -1 | 1) => chosen !== null && !sameOrder(step(order, chosen, dir), order);
+
+  async function newFolder() {
+    if (!selected) return;
+    const name = freeFolderName(order);
+    if (await arrange(intoNewFolder(order, selected.id, name))) setPicked({ folder: name });
+  }
+
+  async function nameFolder(from: string, to: string) {
+    if (order.some((l) => l.folder === to)) return setError(`There is already a folder called "${to}" here.`);
+    if (await arrange(renameFolder(order, from, to))) setPicked({ folder: to });
+  }
+
+  async function removeChosen() {
+    // A folder goes, what's in it stays.
+    const ok = folder !== null ? await arrange(renameFolder(order, folder, null)) : selected && (await run(() => backend.removeSceneItem(selected.id)));
+    if (ok) setPicked(null);
   }
 
   async function submitName() {
@@ -619,164 +675,164 @@ export function SceneEditor() {
     }
   }
 
-  const selIdx = selected ? active.items.findIndex((i) => i.id === selected.id) : -1;
+  const frame = layout && (
+    <LayerFrame layout={layout} items={items} picked={selected?.id ?? null} onPick={(id) => setPicked(id === null ? null : { layer: id })} onChange={place} />
+  );
+  const canvas = layout ?? undefined;
 
   return (
     <div className="space-y-3">
       <TransitionBar studio={studio} onStudio={(on) => void run(() => backend.setStudioMode(on))} />
-      {studio ? (
-        <div className="grid grid-cols-1 items-center gap-3 lg:grid-cols-[1fr_auto_1fr]">
-          <PreviewPanel feed="studio" title={`Preview · ${active?.name ?? ""}`} compact />
-          <Button variant="primary" onClick={() => run(() => backend.studioTransition())}>Transition →</Button>
-          <PreviewPanel title={`Program · ${scenes.find((x) => x.id === st.activeSceneId)?.name ?? ""}`} compact />
-        </div>
-      ) : (
-        <PreviewPanel />
-      )}
       {st.engineWarning && <Notice tone="warning" title="Part of this scene is unavailable">{st.engineWarning}</Notice>}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[19rem_1fr_20rem]">
-        <Card
-          title="Scenes"
-          actions={<Button size="sm" variant="ghost" aria-label="Add scene" icon={<Plus className="size-3.5" />} onClick={() => run(() => backend.createScene())} />}
-        >
-          {isPro && (
-            <div className="mb-3 flex gap-2">
-              <Select
-                aria-label="Scene collection"
-                className="h-8 flex-1 text-xs"
-                value={st.collection.id}
-                onChange={(e) => run(() => backend.setActiveCollection(e.target.value))}
-                options={st.collections.map((c) => ({ value: c.id, label: c.name }))}
+      {studio && (
+        <div className="grid grid-cols-1 items-center gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+          <PreviewPanel feed="studio" title={`Preview · ${active?.name ?? ""}`} compact canvas={canvas}>{frame}</PreviewPanel>
+          <Button variant="primary" onClick={() => run(() => backend.studioTransition())}>Transition →</Button>
+          <PreviewPanel title={`Program · ${scenes.find((x) => x.id === st.activeSceneId)?.name ?? ""}`} compact canvas={canvas} />
+        </div>
+      )}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)] min-[1700px]:grid-cols-[19rem_minmax(0,1fr)_21rem]">
+        <div className="space-y-4 min-[1700px]:row-span-2">
+          <Card
+            title="Layers"
+            actions={<Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} aria-label="Add source" title="Add a source" onClick={() => setAdding(true)}>Add</Button>}
+          >
+            {items.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted">This scene is empty. Add a display, camera or microphone to get started.</p>
+            ) : (
+              <LayerList
+                items={items}
+                order={order}
+                icons={KIND_META}
+                picked={chosen}
+                onPick={setPicked}
+                onArrange={(next) => void arrange(next)}
+                onItem={(id, patch) => void run(() => backend.updateSceneItem(id, patch))}
+                onRenameFolder={(from, to) => void nameFolder(from, to)}
+                onFolder={(name, patch) => void run(() => backend.updateLayerFolder(active.id, name, patch))}
               />
-              <Button size="sm" variant="ghost" aria-label="New scene collection" onClick={() => { setDialogError(null); setNameDialog({ kind: "collection", value: "" }); }}>
-                <Plus className="size-3.5" />
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label="Export scene collection"
-                onClick={async () => {
-                  setError(null);
-                  setNotice(null);
-                  try {
-                    if (await backend.exportCollection(st.collection.id, st.collection.name)) setNotice(`Exported “${st.collection.name}”.`);
-                  } catch (e) {
-                    setError(toBackendError(e).message);
-                  }
-                }}
-              >
-                <Download className="size-3.5" />
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label="Import scene collection"
-                onClick={async () => {
-                  setError(null);
-                  setNotice(null);
-                  try {
-                    const next = await backend.importCollection();
-                    if (next) {
-                      setSt(next);
-                      setNotice(`Imported “${next.collection.name}”.`);
-                    }
-                  } catch (e) {
-                    setError(toBackendError(e).message);
-                  }
-                }}
-              >
-                <Upload className="size-3.5" />
-              </Button>
+            )}
+            <div className="mt-3 flex items-center gap-1 border-t border-line pt-2">
+              <IconButton label="Put in a new folder" disabled={!selected} onClick={() => void newFolder()}><FolderPlus className="size-4" /></IconButton>
+              <IconButton label="Move source up" disabled={!canStep(-1)} onClick={() => chosen && void arrange(step(order, chosen, -1))}><ArrowUp className="size-4" /></IconButton>
+              <IconButton label="Move source down" disabled={!canStep(1)} onClick={() => chosen && void arrange(step(order, chosen, 1))}><ArrowDown className="size-4" /></IconButton>
+              <span className="flex-1" />
+              <IconButton label={folder !== null ? "Remove folder, keep its layers" : "Remove source"} disabled={!chosen} onClick={() => void removeChosen()}>
+                {folder !== null ? <FolderMinus className="size-4" /> : <Trash2 className="size-4" />}
+              </IconButton>
             </div>
-          )}
-          {notice && <p role="status" className="mb-2 text-xs text-success">{notice}</p>}
-          <ul aria-label="Scenes" className="space-y-0.5">
-            {groupByFolder(scenes).flatMap(([folder, group]) => [
-              ...(folder
-                ? [
-                    <li key={`f-${folder}`} aria-label={`Folder ${folder}`} className="flex items-center gap-1.5 px-2.5 pt-2 pb-1 text-[11px] font-medium tracking-wide text-faint uppercase">
-                      <Folder className="size-3" aria-hidden /> {folder}
-                    </li>,
-                  ]
-                : []),
-              ...group.map(({ scene: s, index: i }) => {
-              const isActive = s.id === editingId;
-              const isLive = s.id === st.activeSceneId;
-              return (
-                <li key={s.id} className={folder ? "pl-3" : undefined}>
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    aria-current={isActive ? "true" : undefined}
-                    onClick={() => !isActive && run(() => (studio ? backend.setStudioScene(s.id) : backend.setActiveScene(s.id)))}
-                    onKeyDown={(e) => e.key === "Enter" && !isActive && run(() => (studio ? backend.setStudioScene(s.id) : backend.setActiveScene(s.id)))}
-                    className={cx(
-                      "flex h-9 cursor-pointer items-center gap-1 rounded-md px-2.5 text-sm",
-                      isActive ? "bg-accent-soft text-fg" : "text-muted hover:bg-panel-2 hover:text-fg",
-                    )}
-                  >
-                    <span className="flex-1 truncate">{s.name}</span>
-                    {studio && isLive && <span className="rounded bg-danger/15 px-1 text-[10px] font-medium text-danger" aria-label="On air">LIVE</span>}
-                    {isActive && (
-                      <>
-                        <IconButton label="Move scene up" disabled={i === 0} onClick={() => moveScene(-1)}><ArrowUp className="size-3.5" /></IconButton>
-                        <IconButton label="Move scene down" disabled={i === scenes.length - 1} onClick={() => moveScene(1)}><ArrowDown className="size-3.5" /></IconButton>
-                        <IconButton label="Rename scene" onClick={() => { setDialogError(null); setNameDialog({ kind: "rename", sceneId: s.id, value: s.name, folder: s.folder ?? "" }); }}><Pencil className="size-3.5" /></IconButton>
-                        <IconButton label="Duplicate scene" onClick={() => { setDialogError(null); setNameDialog({ kind: "duplicate", sceneId: s.id, value: `${s.name} copy` }); }}><Copy className="size-3.5" /></IconButton>
-                        <IconButton label="Delete scene" disabled={scenes.length <= 1} onClick={() => run(() => backend.deleteScene(s.id))}><Trash2 className="size-3.5" /></IconButton>
-                      </>
-                    )}
-                  </div>
-                </li>
-              );
-              }),
-            ])}
-          </ul>
-        </Card>
+            <p className="mt-2 text-xs text-faint">Drag to change the order or into a folder. Double-click to rename.</p>
+          </Card>
 
-        <Card
-          title={`Sources in “${active?.name ?? ""}”`}
-          description="Top of the list is drawn on top."
-          actions={
-            <>
-              <Button size="sm" variant="ghost" aria-label="Move source up" disabled={!selected || selIdx === active.items.length - 1} onClick={() => moveItem(1)}><ArrowUp className="size-3.5" /></Button>
-              <Button size="sm" variant="ghost" aria-label="Move source down" disabled={!selected || selIdx <= 0} onClick={() => moveItem(-1)}><ArrowDown className="size-3.5" /></Button>
-              <Button size="sm" variant="ghost" aria-label="Remove source" disabled={!selected} onClick={() => selected && run(() => backend.removeSceneItem(selected.id)).then((ok) => ok && setSelectedItem(null))}><Trash2 className="size-3.5" /></Button>
-              <Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>Add source</Button>
-            </>
-          }
-        >
-          {itemsTopFirst.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted">This scene is empty. Add a display, camera or microphone to get started.</p>
-          ) : (
-            <ul aria-label="Sources" className="divide-y divide-line rounded-md border border-line">
-              {itemsTopFirst.map((it) => {
-                const Icon = KIND_META[it.source.kind].icon;
+          <Card
+            title="Scenes"
+            actions={<Button size="sm" variant="ghost" aria-label="Add scene" icon={<Plus className="size-3.5" />} onClick={() => run(() => backend.createScene())} />}
+          >
+            {isPro && (
+              <div className="mb-3 flex gap-2">
+                <Select
+                  aria-label="Scene collection"
+                  className="h-8 flex-1 text-xs"
+                  value={st.collection.id}
+                  onChange={(e) => run(() => backend.setActiveCollection(e.target.value))}
+                  options={st.collections.map((c) => ({ value: c.id, label: c.name }))}
+                />
+                <Button size="sm" variant="ghost" aria-label="New scene collection" onClick={() => { setDialogError(null); setNameDialog({ kind: "collection", value: "" }); }}>
+                  <Plus className="size-3.5" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Export scene collection"
+                  onClick={async () => {
+                    setError(null);
+                    setNotice(null);
+                    try {
+                      if (await backend.exportCollection(st.collection.id, st.collection.name)) setNotice(`Exported “${st.collection.name}”.`);
+                    } catch (e) {
+                      setError(toBackendError(e).message);
+                    }
+                  }}
+                >
+                  <Download className="size-3.5" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Import scene collection"
+                  onClick={async () => {
+                    setError(null);
+                    setNotice(null);
+                    try {
+                      const next = await backend.importCollection();
+                      if (next) {
+                        setSt(next);
+                        setNotice(`Imported “${next.collection.name}”.`);
+                      }
+                    } catch (e) {
+                      setError(toBackendError(e).message);
+                    }
+                  }}
+                >
+                  <Upload className="size-3.5" />
+                </Button>
+              </div>
+            )}
+            {notice && <p role="status" className="mb-2 text-xs text-success">{notice}</p>}
+            <ul aria-label="Scenes" className="space-y-0.5">
+              {groupByFolder(scenes).flatMap(([folder, group]) => [
+                ...(folder
+                  ? [
+                      <li key={`f-${folder}`} aria-label={`Folder ${folder}`} className="flex items-center gap-1.5 px-2.5 pt-2 pb-1 text-[11px] font-medium tracking-wide text-faint uppercase">
+                        <Folder className="size-3" aria-hidden /> {folder}
+                      </li>,
+                    ]
+                  : []),
+                ...group.map(({ scene: s, index: i }) => {
+                const isActive = s.id === editingId;
+                const isLive = s.id === st.activeSceneId;
                 return (
-                  <li
-                    key={it.id}
-                    aria-selected={it.id === selectedItem}
-                    onClick={() => setSelectedItem(it.id)}
-                    className={cx("flex cursor-pointer items-center gap-2 px-3 py-2 text-sm", it.id === selectedItem ? "bg-accent-soft" : "hover:bg-panel-2", !it.visible && "text-faint")}
-                  >
-                    <Icon className="size-4 shrink-0 text-muted" aria-hidden />
-                    <span className="flex-1 truncate">{it.name}</span>
-                    <IconButton label={`${it.visible ? "Hide" : "Show"} ${it.name}`} onClick={() => run(() => backend.updateSceneItem(it.id, { visible: !it.visible }))}>
-                      {it.visible ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
-                    </IconButton>
-                    <IconButton label={`${it.locked ? "Unlock" : "Lock"} ${it.name}`} onClick={() => run(() => backend.updateSceneItem(it.id, { locked: !it.locked }))}>
-                      {it.locked ? <Lock className="size-3.5" /> : <LockOpen className="size-3.5" />}
-                    </IconButton>
+                  <li key={s.id} className={folder ? "pl-3" : undefined}>
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      aria-current={isActive ? "true" : undefined}
+                      onClick={() => !isActive && run(() => (studio ? backend.setStudioScene(s.id) : backend.setActiveScene(s.id)))}
+                      onKeyDown={(e) => e.key === "Enter" && !isActive && run(() => (studio ? backend.setStudioScene(s.id) : backend.setActiveScene(s.id)))}
+                      className={cx(
+                        "flex h-9 cursor-pointer items-center gap-1 rounded-md px-2.5 text-sm",
+                        isActive ? "bg-accent-soft text-fg" : "text-muted hover:bg-panel-2 hover:text-fg",
+                      )}
+                    >
+                      <span className="flex-1 truncate">{s.name}</span>
+                      {studio && isLive && <span className="rounded bg-danger/15 px-1 text-[10px] font-medium text-danger" aria-label="On air">LIVE</span>}
+                      {isActive && (
+                        <>
+                          <IconButton label="Move scene up" disabled={i === 0} onClick={() => moveScene(-1)}><ArrowUp className="size-3.5" /></IconButton>
+                          <IconButton label="Move scene down" disabled={i === scenes.length - 1} onClick={() => moveScene(1)}><ArrowDown className="size-3.5" /></IconButton>
+                          <IconButton label="Rename scene" onClick={() => { setDialogError(null); setNameDialog({ kind: "rename", sceneId: s.id, value: s.name, folder: s.folder ?? "" }); }}><Pencil className="size-3.5" /></IconButton>
+                          <IconButton label="Duplicate scene" onClick={() => { setDialogError(null); setNameDialog({ kind: "duplicate", sceneId: s.id, value: `${s.name} copy` }); }}><Copy className="size-3.5" /></IconButton>
+                          <IconButton label="Delete scene" disabled={scenes.length <= 1} onClick={() => run(() => backend.deleteScene(s.id))}><Trash2 className="size-3.5" /></IconButton>
+                        </>
+                      )}
+                    </div>
                   </li>
                 );
-              })}
+                }),
+              ])}
             </ul>
-          )}
-        </Card>
+          </Card>
+        </div>
 
-        <Card title="Properties">
-          {selected ? <PropertiesPanel item={selected} run={run} /> : <p className="text-sm text-muted">Select a source to edit it.</p>}
+        {!studio && (
+          <div className="min-w-0">
+            <PreviewPanel canvas={canvas}>{frame}</PreviewPanel>
+          </div>
+        )}
+
+        <Card title={selected ? `Properties of “${selected.name}”` : "Properties"} className={cx("lg:col-start-2", !studio && "min-[1700px]:col-start-3")}>
+          {selected ? <PropertiesPanel item={selected} run={run} /> : <p className="text-sm text-muted">Choose a layer in the list or in the preview to change it.</p>}
         </Card>
       </div>
 
@@ -787,7 +843,7 @@ export function SceneEditor() {
           const next = await backend.addSceneItem(active.id, spec, name);
           setSt(next);
           const added = next.collection.scenes.find((s) => s.id === active.id)?.items.at(-1);
-          if (added) setSelectedItem(added.id);
+          if (added) setPicked({ layer: added.id });
         }}
       />
       <Dialog
